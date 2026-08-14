@@ -30,3 +30,38 @@ def valid_event():
         source_payload={"raw": "not public"},
     )
 
+
+@pytest.fixture
+def official_event(valid_event):
+    from capital_events.models import TrustStatus
+
+    return valid_event.model_copy(
+        update={
+            "id": "official:science-1",
+            "summary": "공식 기관이 제공한 상세 설명",
+            "organizer": "국립박물관",
+            "source_name": "국립박물관 공식 홈페이지",
+            "source_key": "official-museum",
+            "trust_status": TrustStatus.OFFICIAL,
+        }
+    )
+
+
+@pytest.fixture
+def booking_event(valid_event):
+    from capital_events.models import PriceType, TrustStatus
+
+    return valid_event.model_copy(
+        update={
+            "id": "booking:science-1",
+            "summary": "예약처의 짧은 설명",
+            "organizer": "국립박물관",
+            "source_name": "공식 예약처",
+            "source_key": "booking-provider",
+            "trust_status": TrustStatus.BOOKING_VERIFIED,
+            "booking_url": "https://booking.example.org/science-1",
+            "price_type": PriceType.PAID,
+            "price_text": "5,000원",
+            "capacity": 20,
+        }
+    )
