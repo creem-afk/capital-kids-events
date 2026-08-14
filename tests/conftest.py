@@ -49,10 +49,11 @@ def official_event(valid_event):
 
 @pytest.fixture
 def booking_event(valid_event):
-    from capital_events.models import PriceType, TrustStatus
+    from capital_events.models import Event, PriceType, TrustStatus
 
-    return valid_event.model_copy(
-        update={
+    payload = valid_event.model_dump()
+    payload.update(
+        {
             "id": "booking:science-1",
             "summary": "예약처의 짧은 설명",
             "organizer": "국립박물관",
@@ -65,6 +66,7 @@ def booking_event(valid_event):
             "capacity": 20,
         }
     )
+    return Event.model_validate(payload)
 
 
 @pytest.fixture
