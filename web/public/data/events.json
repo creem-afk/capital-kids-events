@@ -1,11 +1,11 @@
 {
-  "generated_at": "2026-08-14T21:48:22+09:00",
+  "generated_at": "2026-08-14T21:53:54+09:00",
   "event_count": 6,
   "source_health": [
     {
       "source_key": "demo",
       "consecutive_failures": 0,
-      "last_success_at": "2026-08-14T21:48:22+09:00",
+      "last_success_at": "2026-08-14T21:53:54+09:00",
       "last_failure_at": null,
       "last_error": "",
       "last_item_count": 6
@@ -29,11 +29,11 @@
         "lower_elementary",
         "family"
       ],
-      "event_start": "2026-08-19T21:48:22+09:00",
-      "event_end": "2026-08-19T23:48:22+09:00",
+      "event_start": "2026-08-19T21:53:54+09:00",
+      "event_end": "2026-08-19T23:53:54+09:00",
       "sessions": [],
-      "booking_open": "2026-08-13T21:48:22+09:00",
-      "booking_close": "2026-08-18T21:48:22+09:00",
+      "booking_open": "2026-08-13T21:53:54+09:00",
+      "booking_close": "2026-08-18T21:53:54+09:00",
       "booking_status": "open",
       "price_type": "free",
       "price_text": "무료",
@@ -47,7 +47,7 @@
       "source_kind": "demo",
       "trust_status": "needs_review",
       "first_seen_at": null,
-      "last_checked_at": "2026-08-14T21:48:22+09:00",
+      "last_checked_at": "2026-08-14T21:53:54+09:00",
       "last_changed_at": null,
       "image_url": null,
       "image_approved": false
@@ -66,14 +66,14 @@
       "age_min": null,
       "age_max": null,
       "grade_tags": [
-        "upper_elementary",
-        "family"
+        "family",
+        "upper_elementary"
       ],
-      "event_start": "2026-08-20T21:48:22+09:00",
-      "event_end": "2026-08-20T23:48:22+09:00",
+      "event_start": "2026-08-20T21:53:54+09:00",
+      "event_end": "2026-08-20T23:53:54+09:00",
       "sessions": [],
-      "booking_open": "2026-08-13T21:48:22+09:00",
-      "booking_close": "2026-08-19T21:48:22+09:00",
+      "booking_open": "2026-08-13T21:53:54+09:00",
+      "booking_close": "2026-08-19T21:53:54+09:00",
       "booking_status": "open",
       "price_type": "paid",
       "price_text": "1인 10,000원",
@@ -87,7 +87,7 @@
       "source_kind": "demo",
       "trust_status": "needs_review",
       "first_seen_at": null,
-      "last_checked_at": "2026-08-14T21:48:22+09:00",
+      "last_checked_at": "2026-08-14T21:53:54+09:00",
       "last_changed_at": null,
       "image_url": null,
       "image_approved": false
@@ -106,14 +106,14 @@
       "age_min": null,
       "age_max": null,
       "grade_tags": [
-        "all_elementary",
-        "family"
+        "family",
+        "all_elementary"
       ],
-      "event_start": "2026-08-21T21:48:22+09:00",
-      "event_end": "2026-08-21T23:48:22+09:00",
+      "event_start": "2026-08-21T21:53:54+09:00",
+      "event_end": "2026-08-21T23:53:54+09:00",
       "sessions": [],
-      "booking_open": "2026-08-13T21:48:22+09:00",
-      "booking_close": "2026-08-20T21:48:22+09:00",
+      "booking_open": "2026-08-13T21:53:54+09:00",
+      "booking_close": "2026-08-20T21:53:54+09:00",
       "booking_status": "open",
       "price_type": "free",
       "price_text": "무료",
@@ -127,7 +127,7 @@
       "source_kind": "demo",
       "trust_status": "needs_review",
       "first_seen_at": null,
-      "last_checked_at": "2026-08-14T21:48:22+09:00",
+      "last_checked_at": "2026-08-14T21:53:54+09:00",
       "last_changed_at": null,
       "image_url": null,
       "image_approved": false
@@ -148,11 +148,11 @@
       "grade_tags": [
         "family"
       ],
-      "event_start": "2026-08-22T21:48:22+09:00",
-      "event_end": "2026-08-22T23:48:22+09:00",
+      "event_start": "2026-08-22T21:53:54+09:00",
+      "event_end": "2026-08-22T23:53:54+09:00",
       "sessions": [],
-      "booking_open": "2026-08-13T21:48:22+09:00",
-      "booking_close": "2026-08-21T21:48:22+09:00",
+      "booking_open": "2026-08-13T21:53:54+09:00",
+      "booking_close": "2026-08-21T21:53:54+09:00",
       "booking_status": "open",
       "price_type": "paid",
       "price_text": "1인 10,000원",
@@ -166,7 +166,7 @@
       "source_kind": "demo",
       "trust_status": "needs_review",
       "first_seen_at": null,
-      "last_checked_at": "2026-08-14T21:48:22+09:00",
+      "last_checked_at": "2026-08-14T21:53:54+09:00",
       "last_changed_at": null,
       "image_url": null,
       "image_approved": false
@@ -185,14 +185,14 @@
       "age_min": null,
       "age_max": null,
       "grade_tags": [
-        "all_elementary",
-        "family"
+        "family",
+        "all_elementary"
       ],
-      "event_start": "2026-08-23T21:48:22+09:00",
-      "event_end": "2026-08-23T23:48:22+09:00",
+      "event_start": "2026-08-23T21:53:54+09:00",
+      "event_end": "2026-08-23T23:53:54+09:00",
       "sessions": [],
-      "booking_open": "2026-08-13T21:48:22+09:00",
-      "booking_close": "2026-08-22T21:48:22+09:00",
+      "booking_open": "2026-08-13T21:53:54+09:00",
+      "booking_close": "2026-08-22T21:53:54+09:00",
       "booking_status": "open",
       "price_type": "free",
       "price_text": "무료",
@@ -206,7 +206,7 @@
       "source_kind": "demo",
       "trust_status": "needs_review",
       "first_seen_at": null,
-      "last_checked_at": "2026-08-14T21:48:22+09:00",
+      "last_checked_at": "2026-08-14T21:53:54+09:00",
       "last_changed_at": null,
       "image_url": null,
       "image_approved": false
@@ -227,11 +227,11 @@
       "grade_tags": [
         "family"
       ],
-      "event_start": "2026-08-24T21:48:22+09:00",
-      "event_end": "2026-08-24T23:48:22+09:00",
+      "event_start": "2026-08-24T21:53:54+09:00",
+      "event_end": "2026-08-24T23:53:54+09:00",
       "sessions": [],
-      "booking_open": "2026-08-13T21:48:22+09:00",
-      "booking_close": "2026-08-23T21:48:22+09:00",
+      "booking_open": "2026-08-13T21:53:54+09:00",
+      "booking_close": "2026-08-23T21:53:54+09:00",
       "booking_status": "open",
       "price_type": "free",
       "price_text": "무료",
@@ -245,7 +245,7 @@
       "source_kind": "demo",
       "trust_status": "needs_review",
       "first_seen_at": null,
-      "last_checked_at": "2026-08-14T21:48:22+09:00",
+      "last_checked_at": "2026-08-14T21:53:54+09:00",
       "last_changed_at": null,
       "image_url": null,
       "image_approved": false
