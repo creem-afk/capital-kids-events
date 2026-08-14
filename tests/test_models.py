@@ -29,12 +29,10 @@ def test_event_rejects_booking_after_event():
 
 def test_event_rejects_naive_datetime(valid_event):
     """Catches silently treating timezone-free timestamps as Korean time."""
+    payload = valid_event.model_dump()
+    payload["event_start"] = valid_event.event_start.replace(tzinfo=None)
     with pytest.raises(ValidationError):
-        valid_event.model_copy(update={"event_start": datetime(2026, 9, 1, 10)}).__class__(
-            **valid_event.model_copy(
-                update={"event_start": datetime(2026, 9, 1, 10)}
-            ).model_dump()
-        )
+        Event(**payload)
 
 
 def test_event_rejects_non_capital_region(valid_event):

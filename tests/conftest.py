@@ -65,3 +65,33 @@ def booking_event(valid_event):
             "capacity": 20,
         }
     )
+
+
+@pytest.fixture
+def repository(tmp_path):
+    from capital_events.repository import EventRepository
+
+    repo = EventRepository(tmp_path / "events.db")
+    yield repo
+    repo.close()
+
+
+@pytest.fixture
+def now():
+    return datetime.fromisoformat("2026-08-14T05:30:00+09:00")
+
+
+@pytest.fixture
+def repository_with_nine_events(repository, valid_event, now):
+    events = [
+        valid_event.model_copy(
+            update={
+                "id": f"museum:event-{index}",
+                "title": f"과학 체험 {index}",
+                "last_checked_at": now,
+            }
+        )
+        for index in range(9)
+    ]
+    repository.upsert_events(events)
+    return repository

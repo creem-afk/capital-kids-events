@@ -6,7 +6,6 @@ from collections.abc import Iterable
 from .models import Event, PriceType, TrustStatus
 from .normalize import normalize_title
 
-
 _TRUST_PRIORITY = {
     TrustStatus.NEEDS_REVIEW: 0,
     TrustStatus.BOOKING_VERIFIED: 1,

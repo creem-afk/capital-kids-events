@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import re
 
-
 _BRACKETED_LABEL = re.compile(r"\[[^\]]+\]|【[^】]+】|\([^)]*(?:무료|유료|모집|접수)[^)]*\)")
 _YEAR_PREFIX = re.compile(r"^\s*(?:19|20)\d{2}(?:년)?\s*")
 _PUNCTUATION = re.compile(r"[^0-9A-Za-z가-힣\s]")
