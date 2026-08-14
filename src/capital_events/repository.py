@@ -5,7 +5,7 @@ from collections.abc import Iterable
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from .models import BookingStatus, Event, SourceRun, TrustStatus
+from .models import BookingStatus, Event, SourceKind, SourceRun, TrustStatus
 
 
 class EventRepository:
@@ -180,7 +180,13 @@ class EventRepository:
             SELECT events.payload
             FROM events
             LEFT JOIN source_health USING(source_key)
-            WHERE events.trust_status IN (?, ?)
+            WHERE (
+                events.trust_status IN (?, ?)
+                OR (
+                    events.trust_status = ?
+                    AND json_extract(events.payload, '$.source_kind') = ?
+                )
+              )
               AND events.booking_status != ?
               AND events.event_end >= ?
               AND COALESCE(source_health.consecutive_failures, 0) < 3
@@ -192,6 +198,8 @@ class EventRepository:
             (
                 TrustStatus.OFFICIAL.value,
                 TrustStatus.BOOKING_VERIFIED.value,
+                TrustStatus.NEEDS_REVIEW.value,
+                SourceKind.DEMO.value,
                 BookingStatus.CANCELLED.value,
                 cutoff,
             ),
@@ -221,4 +229,3 @@ class EventRepository:
             """
         ).fetchall()
         return [dict(row) for row in rows]
-

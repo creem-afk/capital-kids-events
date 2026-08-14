@@ -12,6 +12,8 @@ def test_run_command_exports_six_demo_events(tmp_path):
     payload = json.loads(output.read_text(encoding="utf-8"))
     assert payload["event_count"] == 6
     assert {event["region"] for event in payload["events"]} == {"서울", "경기", "인천"}
+    assert {event["source_kind"] for event in payload["events"]} == {"demo"}
+    assert {event["trust_status"] for event in payload["events"]} == {"needs_review"}
 
 
 def test_init_db_command_creates_database(tmp_path):

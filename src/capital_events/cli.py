@@ -76,7 +76,7 @@ class DemoAdapter:
                     booking_url=f"https://example.org/demo/{index}/book",
                     source_key=self.source_key,
                     source_kind=SourceKind.DEMO,
-                    trust_status=TrustStatus.OFFICIAL,
+                    trust_status=TrustStatus.NEEDS_REVIEW,
                     last_checked_at=now,
                 )
             )
