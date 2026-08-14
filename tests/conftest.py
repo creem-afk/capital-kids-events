@@ -1,0 +1,32 @@
+from datetime import datetime
+
+import pytest
+
+
+@pytest.fixture
+def valid_event():
+    from capital_events.models import Event, TrustStatus
+
+    return Event(
+        id="museum:science-1",
+        title="과학 체험 교실",
+        summary="초등학생이 참여하는 과학 실험",
+        category="science",
+        region="서울",
+        district="용산구",
+        venue="국립박물관",
+        address="서울특별시 용산구",
+        grade_tags={"all_elementary"},
+        event_start=datetime.fromisoformat("2026-09-01T10:00:00+09:00"),
+        event_end=datetime.fromisoformat("2026-09-01T12:00:00+09:00"),
+        booking_open=datetime.fromisoformat("2026-08-17T09:00:00+09:00"),
+        booking_close=datetime.fromisoformat("2026-08-31T18:00:00+09:00"),
+        source_name="국립박물관",
+        source_url="https://example.org/event/1",
+        booking_url="https://example.org/book/1",
+        source_key="museum",
+        trust_status=TrustStatus.OFFICIAL,
+        last_checked_at=datetime.fromisoformat("2026-08-14T05:30:00+09:00"),
+        source_payload={"raw": "not public"},
+    )
+
