@@ -17,7 +17,7 @@ export const events: PublicEvent[] = [
     event_end: "2026-08-23T12:00:00+09:00",
     sessions: [],
     booking_open: "2026-08-14T00:00:00+09:00",
-      booking_close: "2026-08-22T18:00:00+09:00",
+    booking_close: "2026-08-22T18:00:00+09:00",
     booking_status: "open",
     price_type: "free",
     price_text: "무료",

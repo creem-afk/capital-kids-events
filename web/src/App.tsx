@@ -1,27 +1,33 @@
 import { useEffect, useMemo, useState } from "react";
 
+import EventList from "./components/EventList";
+import FilterPanel from "./components/FilterPanel";
+import MonthCalendar from "./components/MonthCalendar";
+import UrgentStrip from "./components/UrgentStrip";
 import { loadFeed } from "./data";
+import { loadFavoriteIds, pruneFavoriteIds, toggleFavorite } from "./favorites";
 import { DEFAULT_FILTERS, filterEvents } from "./filters";
 import type { EventFeed, EventFilters } from "./types";
 import "./styles.css";
 
-interface AppProps {
-  initialFeed?: EventFeed;
-}
+interface AppProps { initialFeed?: EventFeed; }
 
 const formatter = new Intl.DateTimeFormat("ko-KR", {
-  month: "long",
-  day: "numeric",
-  hour: "2-digit",
-  minute: "2-digit"
+  month: "long", day: "numeric", hour: "2-digit", minute: "2-digit"
 });
+const monthFormatter = new Intl.DateTimeFormat("ko-KR", { year: "numeric", month: "long" });
 
 export default function App({ initialFeed }: AppProps) {
   const [feed, setFeed] = useState<EventFeed | null>(initialFeed ?? null);
   const [error, setError] = useState("");
   const [filters, setFilters] = useState<EventFilters>(DEFAULT_FILTERS);
   const [filterOpen, setFilterOpen] = useState(false);
+  const [selectedDay, setSelectedDay] = useState<string | null>(null);
+  const [favoriteIds, setFavoriteIds] = useState<Set<string>>(() =>
+    typeof window === "undefined" ? new Set() : loadFavoriteIds(window.localStorage)
+  );
   const now = useMemo(() => new Date(), []);
+  const [month, setMonth] = useState(() => new Date(now.getFullYear(), now.getMonth(), 1));
 
   useEffect(() => {
     if (initialFeed) return;
@@ -30,13 +36,41 @@ export default function App({ initialFeed }: AppProps) {
     });
   }, [initialFeed]);
 
-  const visibleEvents = useMemo(
+  useEffect(() => {
+    if (!feed || typeof window === "undefined") return;
+    setFavoriteIds(pruneFavoriteIds(window.localStorage, new Set(feed.events.map((event) => event.id))));
+  }, [feed]);
+
+  const filteredEvents = useMemo(
     () => (feed ? filterEvents(feed.events, filters, now) : []),
     [feed, filters, now]
   );
-  const hasDelayedSource = feed?.source_health.some(
-    (source) => source.consecutive_failures > 0
+  const visibleEvents = useMemo(
+    () => selectedDay
+      ? filteredEvents.filter((event) => event.event_start.slice(0, 10) <= selectedDay && selectedDay <= event.event_end.slice(0, 10))
+      : filteredEvents,
+    [filteredEvents, selectedDay]
   );
+  const districts = useMemo(() => {
+    if (!feed) return [];
+    return [...new Set(feed.events
+      .filter((event) => filters.region === "all" || event.region === filters.region)
+      .map((event) => event.district))].sort();
+  }, [feed, filters.region]);
+  const hasDelayedSource = feed?.source_health.some((source) => source.consecutive_failures > 0);
+
+  function changeMonth(offset: number) {
+    setMonth((current) => new Date(current.getFullYear(), current.getMonth() + offset, 1));
+    setSelectedDay(null);
+  }
+
+  function selectDay(day: string) {
+    setSelectedDay((current) => current === day ? null : day);
+  }
+
+  function changeFavorite(id: string) {
+    if (typeof window !== "undefined") setFavoriteIds(toggleFavorite(window.localStorage, id));
+  }
 
   if (error) return <main className="app-shell"><p role="alert">{error}</p></main>;
   if (!feed) return <main className="app-shell"><p>행사 정보를 불러오는 중입니다…</p></main>;
@@ -53,46 +87,28 @@ export default function App({ initialFeed }: AppProps) {
         </div>
       </header>
 
-      <section className="urgent-grid" aria-label="예약 요약">
-        <article><span>오늘</span><strong>예약 오픈 확인</strong></article>
-        <article><span>이번 주</span><strong>마감 일정 확인</strong></article>
-      </section>
+      <UrgentStrip events={filteredEvents} now={now} />
 
       <section className="month-bar" aria-label="월 이동">
-        <button type="button" aria-label="이전 달">‹</button>
-        <strong>{new Intl.DateTimeFormat("ko-KR", { year: "numeric", month: "long" }).format(now)}</strong>
-        <button type="button" aria-label="다음 달">›</button>
+        <button type="button" aria-label="이전 달" onClick={() => changeMonth(-1)}>‹</button>
+        <strong>{monthFormatter.format(month)}</strong>
+        <button type="button" aria-label="다음 달" onClick={() => changeMonth(1)}>›</button>
       </section>
+      <MonthCalendar month={month} events={filteredEvents} selectedDay={selectedDay} onDaySelect={selectDay} />
 
       <section className="toolbar">
         <div>
-          <span className="result-label">조건에 맞는 일정</span>
+          <span className="result-label">{selectedDay ? `${selectedDay} 선택` : "조건에 맞는 일정"}</span>
           <strong>행사 {visibleEvents.length}개</strong>
         </div>
-        <button className="filter-button" type="button" onClick={() => setFilterOpen((open) => !open)}>
-          필터
-        </button>
+        <div className="toolbar-actions">
+          {selectedDay && <button className="clear-button" type="button" onClick={() => setSelectedDay(null)}>날짜 해제</button>}
+          <button className="filter-button" type="button" aria-expanded={filterOpen} onClick={() => setFilterOpen((open) => !open)}>필터</button>
+        </div>
       </section>
 
-      {filterOpen && (
-        <section className="filter-panel" aria-label="행사 필터">
-          <label>검색<input value={filters.query} onChange={(event) => setFilters({ ...filters, query: event.target.value })} /></label>
-          <label>지역<select value={filters.region} onChange={(event) => setFilters({ ...filters, region: event.target.value as EventFilters["region"], district: "all" })}><option value="all">전체</option><option value="서울">서울</option><option value="경기">경기</option><option value="인천">인천</option></select></label>
-          <label>학년<select value={filters.grade} onChange={(event) => setFilters({ ...filters, grade: event.target.value })}><option value="all">전체</option><option value="lower_elementary">초등 저학년</option><option value="upper_elementary">초등 고학년</option><option value="all_elementary">초등 전 학년</option><option value="family">가족</option></select></label>
-          <label>가격<select value={filters.price} onChange={(event) => setFilters({ ...filters, price: event.target.value as EventFilters["price"] })}><option value="all">전체</option><option value="free">무료</option><option value="paid">유료</option></select></label>
-        </section>
-      )}
-
-      <section className="event-preview" aria-live="polite">
-        {visibleEvents.map((event) => (
-          <article key={event.id}>
-            <span>{event.region} · {event.district}</span>
-            <h2>{event.title}</h2>
-            <p>{event.venue} · {event.price_text || "가격 확인 필요"}</p>
-          </article>
-        ))}
-      </section>
+      {filterOpen && <FilterPanel filters={filters} onChange={setFilters} districts={districts} />}
+      <EventList events={visibleEvents} favorites={favoriteIds} onFavorite={changeFavorite} />
     </main>
   );
 }
-
