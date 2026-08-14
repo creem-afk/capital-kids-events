@@ -1,0 +1,13 @@
+.superpowers/
+.codex-remote-attachments/
+work/
+outputs/
+.venv/
+node_modules/
+dist/
+__pycache__/
+*.py[cod]
+*.db
+.env
+.env.*
+!.env.example
