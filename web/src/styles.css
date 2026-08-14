@@ -6,7 +6,8 @@
 }
 
 * { box-sizing: border-box; }
-body { margin: 0; min-width: 320px; background: #f4f7f8; }
+html, body { max-width: 100%; overflow-x: hidden; }
+body { margin: 0; min-width: 320px; background: #f4f7f8; overflow-wrap: anywhere; }
 button, input, select { font: inherit; }
 button, select, input { min-height: 44px; }
 button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible {
@@ -64,7 +65,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .event-facts dt { margin-bottom: 3px; color: #67808c; font-size: 11px; font-weight: 800; }
 .event-facts dd { margin: 0; color: #294c5f; font-size: 13px; font-weight: 750; }
 .card-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
-.card-actions a { display: grid; place-items: center; min-height: 46px; border-radius: 12px; font-weight: 850; text-decoration: none; }
+.card-actions a { display: grid; place-items: center; min-width: 0; min-height: 46px; padding: 6px; border-radius: 12px; font-weight: 850; text-align: center; text-decoration: none; }
 .primary-link { color: white; background: #0f766e; }
 .secondary-link { border: 1px solid #a9c4c9; color: #24586a; background: white; }
 .checked-time { margin: 10px 0 0; color: #718792; font-size: 11px; text-align: right; }
