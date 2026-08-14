@@ -1,0 +1,75 @@
+export type Region = "서울" | "경기" | "인천";
+export type BookingStatus = "upcoming" | "open" | "closing_soon" | "closed" | "cancelled";
+export type PriceType = "free" | "paid" | "unknown";
+export type TrustStatus = "official" | "booking_verified" | "needs_review";
+
+export interface EventSession {
+  start: string;
+  end?: string | null;
+  capacity?: number | null;
+}
+
+export interface PublicEvent {
+  id: string;
+  title: string;
+  summary: string;
+  category: string;
+  region: Region;
+  district: string;
+  venue: string;
+  address: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  age_min?: number | null;
+  age_max?: number | null;
+  grade_tags: string[];
+  event_start: string;
+  event_end: string;
+  sessions: EventSession[];
+  booking_open?: string | null;
+  booking_close?: string | null;
+  booking_status: BookingStatus;
+  price_type: PriceType;
+  price_text: string;
+  capacity?: number | null;
+  first_come?: boolean | null;
+  organizer: string;
+  source_name: string;
+  source_url: string;
+  booking_url?: string | null;
+  source_key: string;
+  source_kind: string;
+  trust_status: TrustStatus;
+  first_seen_at?: string | null;
+  last_checked_at: string;
+  last_changed_at?: string | null;
+  image_url?: string | null;
+  image_approved: boolean;
+}
+
+export interface SourceHealth {
+  source_key: string;
+  consecutive_failures: number;
+  last_success_at?: string | null;
+  last_failure_at?: string | null;
+  last_error: string;
+  last_item_count: number;
+}
+
+export interface EventFeed {
+  generated_at: string;
+  event_count: number;
+  source_health: SourceHealth[];
+  events: PublicEvent[];
+}
+
+export interface EventFilters {
+  region: Region | "all";
+  district: string;
+  grade: string;
+  price: PriceType | "all";
+  category: string;
+  booking: BookingStatus | "all";
+  query: string;
+}
+
