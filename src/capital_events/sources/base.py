@@ -1,0 +1,76 @@
+from __future__ import annotations
+
+import asyncio
+import time
+from datetime import datetime
+from typing import Protocol
+from urllib.parse import urlparse
+
+import httpx
+
+from ..models import Event
+
+
+class SourceUnavailable(RuntimeError):
+    """A source could not be collected safely in the current run."""
+
+
+class SourceAdapter(Protocol):
+    name: str
+    source_key: str
+
+    async def collect(self, now: datetime) -> list[Event]: ...
+
+
+class HttpPolicy:
+    def __init__(
+        self,
+        *,
+        timeout_seconds: float = 15.0,
+        retry_count: int = 2,
+        per_host_delay_seconds: float = 0.05,
+    ) -> None:
+        self.timeout_seconds = timeout_seconds
+        self.retry_count = retry_count
+        self.per_host_delay_seconds = per_host_delay_seconds
+        self._last_request: dict[str, float] = {}
+        self._lock = asyncio.Lock()
+
+    async def get(
+        self,
+        url: str,
+        *,
+        params: dict[str, object] | None = None,
+    ) -> httpx.Response:
+        parsed = urlparse(url)
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            raise SourceUnavailable(f"허용되지 않은 주소입니다: {url}")
+
+        last_error: Exception | None = None
+        for attempt in range(self.retry_count + 1):
+            await self._respect_host_spacing(parsed.netloc)
+            try:
+                async with httpx.AsyncClient(
+                    timeout=self.timeout_seconds,
+                    follow_redirects=True,
+                    headers={
+                        "User-Agent": "CapitalEvents/0.1 (+family-event-index; respectful crawler)"
+                    },
+                ) as client:
+                    response = await client.get(url, params=params)
+                    response.raise_for_status()
+                    return response
+            except (httpx.HTTPError, TimeoutError) as exc:
+                last_error = exc
+                if attempt < self.retry_count:
+                    await asyncio.sleep(0.1 * (attempt + 1))
+        raise SourceUnavailable(f"출처에 접속할 수 없습니다: {url}") from last_error
+
+    async def _respect_host_spacing(self, host: str) -> None:
+        async with self._lock:
+            now = time.monotonic()
+            delay = self.per_host_delay_seconds - (now - self._last_request.get(host, 0.0))
+            if delay > 0:
+                await asyncio.sleep(delay)
+            self._last_request[host] = time.monotonic()
+

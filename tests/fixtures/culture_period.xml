@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<response>
+  <body>
+    <items>
+      <item>
+        <seq>culture-42</seq>
+        <title>2026 가족 과학 탐험</title>
+        <realmName>교육</realmName>
+        <place>국립중앙박물관</place>
+        <area>서울특별시 용산구</area>
+        <startDate>20260901</startDate>
+        <endDate>20260901</endDate>
+        <target>초등학생을 포함한 가족</target>
+        <price>무료</price>
+        <url>https://example.org/culture/42</url>
+        <organizer>국립중앙박물관</organizer>
+      </item>
+      <item>
+        <seq>adult-1</seq>
+        <title>성인 미술 강좌</title>
+        <realmName>교육</realmName>
+        <place>문화센터</place>
+        <area>서울특별시 종로구</area>
+        <startDate>20260902</startDate>
+        <endDate>20260902</endDate>
+        <target>성인</target>
+        <price>10,000원</price>
+        <url>https://example.org/culture/adult</url>
+        <organizer>문화센터</organizer>
+      </item>
+    </items>
+  </body>
+</response>
+

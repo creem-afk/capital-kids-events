@@ -1,0 +1,25 @@
+{
+  "ListPublicReservationCulture": {
+    "list_total_count": 1,
+    "RESULT": {"CODE": "INFO-000", "MESSAGE": "정상 처리되었습니다"},
+    "row": [
+      {
+        "SVCID": "S260817001",
+        "SVCNM": "과학 체험 교실",
+        "MINCLASSNM": "교육체험",
+        "PLACENM": "서울시립과학관",
+        "AREANM": "노원구",
+        "SVCOPNBGNDT": "2026-09-05 10:00:00.0",
+        "SVCOPNENDDT": "2026-09-05 12:00:00.0",
+        "RCPTBGNDT": "2026-08-17 09:00:00.0",
+        "RCPTENDDT": "2026-09-04 18:00:00.0",
+        "USETGTINFO": "초등학교 1~3학년",
+        "PAYATNM": "무료",
+        "SVCURL": "https://yeyak.seoul.go.kr/web/reservation/selectReservView.do?rsv_svc_id=S260817001",
+        "DTLCONT": "실험으로 배우는 생활 과학",
+        "IMGURL": "https://example.org/images/science.jpg"
+      }
+    ]
+  }
+}
+

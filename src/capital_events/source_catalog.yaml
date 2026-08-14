@@ -1,0 +1,97 @@
+sources:
+  - name: 국립중앙박물관 예약
+    source_key: national-museum
+    list_url: https://www.museum.go.kr/MUSEUM/contents/M0104090000.do
+    item_selector: .reserve-list li
+    title_selector: .title
+    link_selector: a
+    date_selector: .date
+    target_selector: .target
+    venue_selector: .place
+    region: 서울
+    district: 용산구
+    enabled: false
+  - name: 국립중앙박물관 어린이박물관
+    source_key: national-children-museum
+    list_url: https://www.museum.go.kr/CHILD/contents/C0101000000.do
+    item_selector: .board-list li
+    title_selector: .title
+    link_selector: a
+    date_selector: .date
+    target_selector: .target
+    venue_selector: .place
+    region: 서울
+    district: 용산구
+    enabled: false
+  - name: 국립과천과학관
+    source_key: gwacheon-science
+    list_url: https://www.sciencecenter.go.kr/scipia/
+    item_selector: .event-list li
+    title_selector: .title
+    link_selector: a
+    date_selector: .date
+    target_selector: .target
+    venue_selector: .place
+    region: 경기
+    district: 과천시
+    enabled: false
+  - name: 서울상상나라
+    source_key: seoul-childrens-museum
+    list_url: https://www.seoulchildrensmuseum.org/
+    item_selector: .program-list li
+    title_selector: .title
+    link_selector: a
+    date_selector: .date
+    target_selector: .target
+    venue_selector: .place
+    region: 서울
+    district: 광진구
+    enabled: false
+  - name: 서울시립과학관
+    source_key: seoul-science
+    list_url: https://science.seoul.go.kr/main
+    item_selector: .program-list li
+    title_selector: .title
+    link_selector: a
+    date_selector: .date
+    target_selector: .target
+    venue_selector: .place
+    region: 서울
+    district: 노원구
+    enabled: false
+  - name: 경기도어린이박물관
+    source_key: gyeonggi-children-museum
+    list_url: https://gcm.ggcf.kr/
+    item_selector: .program-list li
+    title_selector: .title
+    link_selector: a
+    date_selector: .date
+    target_selector: .target
+    venue_selector: .place
+    region: 경기
+    district: 용인시
+    enabled: false
+  - name: 인천어린이과학관
+    source_key: incheon-children-science
+    list_url: https://www.insiseol.or.kr/culture/icsmuseum/
+    item_selector: .program-list li
+    title_selector: .title
+    link_selector: a
+    date_selector: .date
+    target_selector: .target
+    venue_selector: .place
+    region: 인천
+    district: 계양구
+    enabled: false
+  - name: 캠프마켓
+    source_key: camp-market
+    list_url: https://www.incheon.go.kr/campmarket/CA030301
+    item_selector: .program-list li
+    title_selector: .title
+    link_selector: a
+    date_selector: .date
+    target_selector: .target
+    venue_selector: .place
+    region: 인천
+    district: 부평구
+    enabled: false
