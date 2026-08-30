@@ -1,4 +1,4 @@
-import { isDatedEvent } from "../schedule";
+import { occursOnDay } from "../schedule";
 import type { PublicEvent } from "../types";
 
 interface MonthCalendarProps {
@@ -40,18 +40,15 @@ export default function MonthCalendar({
     // 서울 공공서비스예약의 SVCOPNBGNDT/ENDDT는 개별 회차가 아니라 서비스 운영기간이다.
     // 운영기간 전체를 행사일로 세면 하루에 100건 넘게 찍혀 "오늘 갈 수 있는 행사"를
     // 구분할 수 없다. 장기 운영 프로그램은 날짜 숫자에서 빼고 따로 센다.
-    const spanning = events.filter((event) => {
-      const start = event.event_start.slice(0, 10);
-      const end = event.event_end.slice(0, 10);
-      return start <= key && key <= end;
-    });
-    // 그 날짜에 실제로 열리는 행사와, 그 기간에 운영 중인 프로그램을 나눈다.
-    // 합쳐서 세면 하루에 100건 넘게 찍혀 "오늘 갈 수 있는 행사"를 알 수 없다.
-    const datedCount = spanning.filter(isDatedEvent).length;
-    const periodCount = spanning.length - datedCount;
+
+    // 정확한 일정과 운영기간을 나눠 센다. 합치면 하루에 100건이 넘어
+    // "오늘 갈 수 있는 행사"를 알 수 없다.
+    const datedCount = events.filter((event) => occursOnDay(event, key)).length;
+    const periodCount =
+      events.filter((event) => occursOnDay(event, key, true)).length - datedCount;
     const descriptions = [
       bookingCount ? `예약 시작 ${bookingCount}건` : "",
-      datedCount ? `정확한 행사 ${datedCount}건` : "",
+      datedCount ? `정확한 일정 ${datedCount}건` : "",
       periodCount ? `운영기간 포함 ${periodCount}건` : ""
     ].filter(Boolean);
     const weekday = weekdays[new Date(year, monthIndex, day).getDay()];
@@ -82,7 +79,7 @@ export default function MonthCalendar({
     <section className="calendar-card" aria-label={`${year}년 ${monthIndex + 1}월 일정 달력`}>
       <div className="calendar-legend" aria-hidden="true">
         <span><i className="booking-marker" />예약 시작</span>
-        <span><i className="event-marker" />정확한 행사</span>
+        <span><i className="event-marker" />정확한 일정</span>
         <span><i className="period-marker" />운영기간</span>
       </div>
       <div className="calendar-grid calendar-weekdays" aria-hidden="true">

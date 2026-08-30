@@ -1,17 +1,37 @@
 import type { PublicEvent } from "./types";
 
 /**
- * 특정 날짜에 열리는 행사인가. 판정은 서버(models.py)의 schedule_kind가 하고
- * 화면은 결과만 쓴다. 기간 길이로 추정하면 14일짜리 토요일 프로그램이 기간 내내
- * 매일 행사처럼 보이고, 18일짜리 같은 프로그램은 달력에서 통째로 빠진다.
+ * 그 날짜에 이 행사가 "열리는가". 날짜 의미를 한곳에서만 계산한다.
+ *
+ * 서울 공공서비스예약의 SVCOPNBGNDT/ENDDT는 개별 회차가 아니라 서비스 운영기간이라,
+ * 운영기간을 매일 행사로 세면 하루에 100건이 넘어 오늘 갈 수 있는 행사를 알 수 없다.
+ * 그래서 운영기간은 사용자가 켤 때만 포함한다.
  */
-export function isDatedEvent(event: PublicEvent): boolean {
-  return event.schedule_kind === "single" || event.schedule_kind === "recurring";
+export function occursOnDay(
+  event: PublicEvent,
+  dayKey: string,
+  includeOperatingPeriods = false
+): boolean {
+  const start = event.event_start.slice(0, 10);
+  const end = event.event_end.slice(0, 10);
+
+  switch (event.schedule_kind) {
+    case "single":
+      return start === dayKey;
+    case "recurring":
+      return event.sessions.some((session) => session.start.slice(0, 10) === dayKey);
+    case "range":
+      return start <= dayKey && dayKey <= end;
+    case "operating_period":
+      return includeOperatingPeriods && start <= dayKey && dayKey <= end;
+    case "unknown":
+      return false;
+  }
 }
 
-/** 운영기간·기간행사처럼 "그 기간에 하고는 있는" 일정. */
-export function isPeriodEvent(event: PublicEvent): boolean {
-  return event.schedule_kind === "range" || event.schedule_kind === "operating_period";
+/** 날짜가 확정된 행사(단일 회차·반복 회차). */
+export function isDatedEvent(event: PublicEvent): boolean {
+  return event.schedule_kind === "single" || event.schedule_kind === "recurring";
 }
 
 export const scheduleLabels: Record<PublicEvent["schedule_kind"], string> = {

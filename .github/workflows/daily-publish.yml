@@ -33,13 +33,25 @@ jobs:
       # 급감 가드와 출처 연속 실패 허용은 이전 실행 상태를 읽어야 동작한다.
       # 캐시 항목은 불변이라 키에 run_id를 넣어 매번 새로 저장하고 접두어로 복원한다.
       # 키에 live와 스키마 버전을 넣어 데모 실행과 절대 섞이지 않게 한다.
-      - name: Restore collection state
-        uses: actions/cache@v4
+      - name: Restore live state
+        id: restore-live-state
+        uses: actions/cache/restore@v4
         with:
           path: work/live-state
-          key: events-live-v2-${{ github.run_id }}
+          key: events-live-v3-${{ github.ref_name }}-${{ github.run_id }}
           restore-keys: |
-            events-live-v2-
+            events-live-v3-${{ github.ref_name }}-
+
+      # 캐시가 만료·삭제되면 빈 DB로 시작한다. 그러면 급감 가드의 기준값이 없어
+      # 어떤 사고든 조용히 통과한다. 게시된 피드로 이전 상태를 되살린다.
+      - name: Bootstrap state after cache miss
+        if: steps.restore-live-state.outputs.cache-matched-key == ''
+        shell: bash
+        run: |
+          curl -fsS "https://creem-afk.github.io/capital-kids-events/data/events.json?bootstrap=${GITHUB_RUN_ID}"             -o previous-events.json
+          python -m capital_events.cli seed-state --root . --feed previous-events.json
+        env:
+          CAPITAL_EVENTS_DB: work/live-state/capital-events.db
 
       - name: Collect and export events
         env:
@@ -51,6 +63,11 @@ jobs:
 
       - name: Check feed contract
         run: python -m capital_events.feed_check web/public/data/events.json
+
+      # 배포된 파일이 우리가 만든 파일과 같은지 확인하기 위해 미리 남겨둔다.
+      - name: Record expected feed hash
+        shell: bash
+        run: sha256sum web/public/data/events.json | cut -d' ' -f1 > expected-feed.sha256
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
@@ -70,11 +87,32 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@v4
 
-      # 배포가 성공했다고 사이트가 정상인 것은 아니다. 실제로 받아서 확인한다.
-      - name: Smoke test the published site
+      # 배포가 성공했다고 사이트가 정상인 것은 아니다. 실제로 받아 해시까지 대조한다.
+      # CDN 전파에 시간이 걸리므로 몇 번 다시 시도한다.
+      - name: Verify deployed feed
         shell: bash
         run: |
           base="${{ steps.deployment.outputs.page_url }}"
+          expected="$(cat expected-feed.sha256)"
           curl -fsS -o /dev/null "$base"
-          curl -fsS "${base}data/events.json" -o published.json
-          python -m capital_events.feed_check published.json
+
+          for attempt in 1 2 3 4 5 6; do
+            curl -fsS "${base}data/events.json?run=${GITHUB_RUN_ID}&attempt=${attempt}" -o published.json
+            actual="$(sha256sum published.json | cut -d' ' -f1)"
+            if [ "$actual" = "$expected" ]; then
+              python -m capital_events.feed_check published.json
+              exit 0
+            fi
+            sleep 10
+          done
+
+          echo "게시된 피드가 생성한 피드와 다릅니다."
+          exit 1
+
+      # 수집·배포·검증이 모두 성공한 뒤에만 상태를 저장한다.
+      - name: Save live state
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: work/live-state
+          key: events-live-v3-${{ github.ref_name }}-${{ github.run_id }}

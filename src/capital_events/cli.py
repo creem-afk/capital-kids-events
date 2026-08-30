@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import os
 from collections.abc import Sequence
 from datetime import datetime, timedelta
@@ -99,6 +100,19 @@ def main(argv: Sequence[str] | None = None) -> int:
             repository = EventRepository(settings.db_path)
             repository.close()
             return 0
+        if args.command == "seed-state":
+            # 캐시가 사라졌을 때 게시된 피드로 이전 상태를 되살린다. 빈 DB로 시작하면
+            # 급감 가드의 기준값이 없어 아무 사고나 조용히 통과한다.
+            payload = json.loads(Path(args.feed).read_text(encoding="utf-8"))
+            events = [Event.model_validate(row) for row in payload.get("events", [])]
+            repository = EventRepository(settings.db_path)
+            try:
+                repository.upsert_events(events)
+                repository.record_export(len(events), now)
+            finally:
+                repository.close()
+            print(f"이전 상태 복구: {len(events)}건")
+            return 0
         if args.command == "export":
             repository = EventRepository(settings.db_path)
             try:
@@ -122,11 +136,13 @@ def main(argv: Sequence[str] | None = None) -> int:
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="수도권 초등 가족행사 수집기")
     subparsers = parser.add_subparsers(dest="command", required=True)
-    for command in ("init-db", "export", "collect", "run"):
+    for command in ("init-db", "export", "collect", "run", "seed-state"):
         subparser = subparsers.add_parser(command)
         subparser.add_argument("--root", default=".")
         if command in {"collect", "run"}:
             subparser.add_argument("--demo", action="store_true")
+        if command == "seed-state":
+            subparser.add_argument("--feed", required=True)
     return parser
 
 
@@ -135,6 +151,14 @@ def _build_live_adapters():
     adapters = []
     culture_key = os.getenv("CULTURE_API_KEY", "")
     seoul_key = os.getenv("SEOUL_API_KEY", "")
+    # 키가 없으면 절반짜리 피드를 조용히 게시한다. 실데이터 실행에서는 즉시 멈춘다.
+    missing = [
+        name
+        for name, value in (("CULTURE_API_KEY", culture_key), ("SEOUL_API_KEY", seoul_key))
+        if not value.strip()
+    ]
+    if missing:
+        raise RuntimeError("missing_required_live_credentials:" + ",".join(missing))
     if culture_key:
         adapters.append(CulturePortalAdapter(culture_key, policy))
     if seoul_key:

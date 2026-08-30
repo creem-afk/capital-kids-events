@@ -5,6 +5,7 @@ import FilterPanel from "./components/FilterPanel";
 import MonthCalendar from "./components/MonthCalendar";
 import UrgentStrip from "./components/UrgentStrip";
 import { loadFeed } from "./data";
+import { occursOnDay } from "./schedule";
 import { loadFavoriteIds, pruneFavoriteIds, toggleFavorite } from "./favorites";
 import { DEFAULT_FILTERS, filterEvents } from "./filters";
 import type { EventFeed, EventFilters } from "./types";
@@ -28,6 +29,7 @@ export default function App({ initialFeed, now: fixedNow }: AppProps) {
   const [filterOpen, setFilterOpen] = useState(false);
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [includePeriods, setIncludePeriods] = useState(false);
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(() =>
     typeof window === "undefined" ? new Set() : loadFavoriteIds(window.localStorage)
   );
@@ -51,11 +53,12 @@ export default function App({ initialFeed, now: fixedNow }: AppProps) {
     [feed, filters, now]
   );
   const visibleEvents = useMemo(() => {
+    // 달력이 세는 기준과 목록이 거르는 기준이 같아야 숫자와 목록이 어긋나지 않는다.
     const byDay = selectedDay
-      ? filteredEvents.filter((event) => event.event_start.slice(0, 10) <= selectedDay && selectedDay <= event.event_end.slice(0, 10))
+      ? filteredEvents.filter((event) => occursOnDay(event, selectedDay, includePeriods))
       : filteredEvents;
     return favoritesOnly ? byDay.filter((event) => favoriteIds.has(event.id)) : byDay;
-  }, [filteredEvents, selectedDay, favoritesOnly, favoriteIds]);
+  }, [filteredEvents, selectedDay, favoritesOnly, favoriteIds, includePeriods]);
   const districts = useMemo(() => {
     if (!feed) return [];
     return [...new Set(feed.events
@@ -107,7 +110,17 @@ export default function App({ initialFeed, now: fixedNow }: AppProps) {
           <strong>행사 {visibleEvents.length}개</strong>
         </div>
         <div className="toolbar-actions">
-          {selectedDay && <button className="clear-button" type="button" onClick={() => setSelectedDay(null)}>날짜 해제</button>}
+          {selectedDay && (
+            <>
+              <button
+                className="favorites-toggle"
+                type="button"
+                aria-pressed={includePeriods}
+                onClick={() => setIncludePeriods((on) => !on)}
+              >운영기간 포함</button>
+              <button className="clear-button" type="button" onClick={() => setSelectedDay(null)}>날짜 해제</button>
+            </>
+          )}
           <button
             className="favorites-toggle"
             type="button"

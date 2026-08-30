@@ -72,7 +72,7 @@ test("달력 날짜와 관심 행사 버튼을 키보드·터치로 조작할 �
     await page.getByRole("button", { name: "다음 달" }).click();
   }
 
-  const eventDay = page.getByRole("button", { name: new RegExp(`${dayLabel(target.event_start)}.*정확한 행사 1건`) });
+  const eventDay = page.getByRole("button", { name: new RegExp(`${dayLabel(target.event_start)}.*정확한 일정 1건`) });
   await expect(eventDay).toBeVisible();
   await eventDay.click();
   await expect(page.getByText(`${targetDay} 선택`)).toBeVisible();
