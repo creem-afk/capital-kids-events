@@ -1,3 +1,4 @@
+import { isLongRun } from "../schedule";
 import type { PublicEvent } from "../types";
 
 interface MonthCalendarProps {
@@ -11,15 +12,6 @@ const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
 
 function dayKey(year: number, month: number, day: number): string {
   return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-}
-
-/** 이보다 오래 이어지면 특정 날짜의 행사가 아니라 상시·장기 프로그램으로 본다. */
-const LONG_RUN_DAYS = 14;
-
-function isLongRun(event: PublicEvent): boolean {
-  const start = new Date(event.event_start).getTime();
-  const end = new Date(event.event_end).getTime();
-  return end - start > LONG_RUN_DAYS * 24 * 60 * 60 * 1000;
 }
 
 export default function MonthCalendar({
