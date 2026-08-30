@@ -133,6 +133,10 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         adapters = [DemoAdapter()] if args.demo else _build_live_adapters()
         report = asyncio.run(run_pipeline(settings, adapters, now))
+        # 실패 사유를 찍지 않으면 CI 로그만 보고는 원인을 알 수 없다.
+        # _safe_error가 코드형 식별자만 남기므로 여기 찍어도 키가 새지 않는다.
+        for failure in report.errors:
+            print(f"  [출처 실패] {failure}")
         print(
             f"수집 성공 {report.sources_succeeded}곳, 실패 {report.sources_failed}곳, "
             f"공개 행사 {report.events_written}건"
