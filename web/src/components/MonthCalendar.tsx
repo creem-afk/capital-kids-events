@@ -38,12 +38,12 @@ export default function MonthCalendar({
       const end = event.event_end.slice(0, 10);
       return start <= key && key <= end;
     });
+    // 장기 운영 프로그램은 날짜별 숫자에서 뺀다. 매일 100건 넘게 반복돼
+    // "이 날 갈 수 있는 행사"를 가린다. 목록에는 그대로 나온다.
     const eventCount = spanning.filter((event) => !isLongRun(event)).length;
-    const runningCount = spanning.length - eventCount;
     const descriptions = [
       bookingCount ? `예약 시작 ${bookingCount}건` : "",
-      eventCount ? `행사 ${eventCount}건` : "",
-      runningCount ? `운영 중 ${runningCount}건` : ""
+      eventCount ? `행사 ${eventCount}건` : ""
     ].filter(Boolean);
     const label = `${monthIndex + 1}월 ${day}일${descriptions.length ? ` ${descriptions.join(", ")}` : ""}`;
 
