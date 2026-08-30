@@ -4,12 +4,6 @@ on:
   schedule:
     - cron: "30 20 * * *"
   workflow_dispatch:
-    inputs:
-      demo_mode:
-        description: "API 키 없이 6개 샘플 행사로 게시"
-        required: true
-        default: true
-        type: boolean
 
 env:
   TZ: Asia/Seoul
@@ -36,29 +30,27 @@ jobs:
           python-version: "3.11"
           cache: pip
       - run: python -m pip install -e .
-      # 급감 가드(직전 공개 건수 대비 50%)와 출처 연속 실패 허용은 work/capital-events.db에
-      # 쌓인 이전 실행 상태를 읽어야 동작한다. 새 체크아웃에서는 기준값이 없어 무력화된다.
-      # 캐시 항목은 한 번 쓰면 불변이라, 키에 run_id를 넣어 매 실행 새로 저장하고
-      # restore-keys 접두어로 직전 것을 복원한다.
+      # 급감 가드와 출처 연속 실패 허용은 이전 실행 상태를 읽어야 동작한다.
+      # 캐시 항목은 불변이라 키에 run_id를 넣어 매번 새로 저장하고 접두어로 복원한다.
+      # 키에 live와 스키마 버전을 넣어 데모 실행과 절대 섞이지 않게 한다.
       - name: Restore collection state
         uses: actions/cache@v4
         with:
-          path: work
-          key: events-db-${{ github.run_id }}
+          path: work/live-state
+          key: events-live-v2-${{ github.run_id }}
           restore-keys: |
-            events-db-
+            events-live-v2-
 
       - name: Collect and export events
         env:
           CULTURE_API_KEY: ${{ secrets.CULTURE_API_KEY }}
           SEOUL_API_KEY: ${{ secrets.SEOUL_API_KEY }}
+          CAPITAL_EVENTS_DB: work/live-state/capital-events.db
         shell: bash
-        run: |
-          demo_flag=""
-          if [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.demo_mode }}" == "true" ]]; then
-            demo_flag="--demo"
-          fi
-          python -m capital_events.cli run --root . ${demo_flag}
+        run: python -m capital_events.cli run --root .
+
+      - name: Check feed contract
+        run: python -m capital_events.feed_check web/public/data/events.json
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
@@ -77,3 +69,12 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+      # 배포가 성공했다고 사이트가 정상인 것은 아니다. 실제로 받아서 확인한다.
+      - name: Smoke test the published site
+        shell: bash
+        run: |
+          base="${{ steps.deployment.outputs.page_url }}"
+          curl -fsS -o /dev/null "$base"
+          curl -fsS "${base}data/events.json" -o published.json
+          python -m capital_events.feed_check published.json
