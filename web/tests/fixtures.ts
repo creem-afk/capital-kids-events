@@ -72,7 +72,6 @@ export const feedWithOneFailedSource: EventFeed = {
       consecutive_failures: 1,
       last_success_at: "2026-08-13T05:30:00+09:00",
       last_failure_at: "2026-08-14T05:30:00+09:00",
-      last_error: "점검 중",
       last_item_count: 1
     }
   ],
