@@ -11,6 +11,9 @@ on:
         default: true
         type: boolean
 
+env:
+  TZ: Asia/Seoul
+
 permissions:
   contents: read
   pages: write
