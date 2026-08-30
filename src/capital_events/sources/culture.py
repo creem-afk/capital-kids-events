@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import html
 from datetime import date, datetime, time
+from urllib.parse import urlsplit, urlunsplit
 from xml.etree import ElementTree
 from zoneinfo import ZoneInfo
 
@@ -85,9 +86,7 @@ class CulturePortalAdapter:
         if node is None:
             raise ValueError(f"상세 정보를 받지 못했습니다: {seq}")
 
-        url = _text(node, "url")
-        if not url:
-            raise ValueError(f"원문 링크가 없습니다: {seq}")
+        url = _validated_external_url(_text(node, "url"))
         price_text = _text(node, "price")
 
         return Event(
@@ -136,6 +135,19 @@ class CulturePortalAdapter:
 def _text(item: ElementTree.Element, tag: str) -> str:
     value = item.findtext(tag)
     return "" if value is None else value.strip()
+
+
+def _validated_external_url(value: str) -> str:
+    """공식 링크. 응답이 &amp;로 이중 이스케이프돼 와서 쿼리가 깨진다(실측 16건)."""
+    cleaned = html.unescape(html.unescape(value)).strip()
+    parsed = urlsplit(cleaned)
+    if parsed.scheme != "https" or not parsed.hostname:
+        raise ValueError(f"공식 링크는 HTTPS URL이어야 합니다: {parsed.scheme or '없음'}")
+    authority = parsed.hostname
+    if parsed.port:
+        authority = f"{authority}:{parsed.port}"
+    # 자격증명(user:pass@)과 fragment는 버린다.
+    return urlunsplit(("https", authority, parsed.path, parsed.query, ""))
 
 
 def _clean(text: str) -> str:

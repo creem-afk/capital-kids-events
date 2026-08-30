@@ -4,7 +4,7 @@ import httpx
 import pytest
 
 from capital_events.sources.base import HttpPolicy
-from capital_events.sources.culture import CulturePortalAdapter
+from capital_events.sources.culture import CulturePortalAdapter, _validated_external_url
 
 FIXTURES = Path(__file__).parents[1] / "fixtures"
 
@@ -72,3 +72,25 @@ async def test_culture_adapter_reports_auth_failure(respx_mock, now):
     )
     with pytest.raises(ValueError, match="인증 오류"):
         await adapter.collect(now)
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (
+            "https://science.seoul.go.kr/read?menuId=14&amp;progMstId=2158",
+            "https://science.seoul.go.kr/read?menuId=14&progMstId=2158",
+        ),
+        ("https://a.kr/x?a=1&amp;amp;b=2", "https://a.kr/x?a=1&b=2"),
+        ("https://SECRET:pw@example.com/path", "https://example.com/path"),
+    ],
+)
+def test_official_link_is_decoded_and_stripped(raw, expected):
+    """응답이 &amp;로 이중 이스케이프돼 와서 링크 쿼리가 깨졌다(라이브 실측 16건)."""
+    assert _validated_external_url(raw) == expected
+
+
+@pytest.mark.parametrize("raw", ["javascript:alert(1)", "http://a.kr/x", "", "   "])
+def test_official_link_rejects_unsafe_scheme(raw):
+    with pytest.raises(ValueError):
+        _validated_external_url(raw)

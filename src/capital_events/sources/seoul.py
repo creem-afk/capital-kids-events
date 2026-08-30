@@ -3,6 +3,7 @@ from __future__ import annotations
 import html
 import re
 from datetime import datetime
+from math import ceil
 from zoneinfo import ZoneInfo
 
 from pydantic import ValidationError
@@ -27,7 +28,13 @@ class SeoulReservationAdapter:
         # openapi.seoul.go.kr는 8088 포트에서 https를 받지 않는다(실측: 연결 실패).
         self._base = f"http://openapi.seoul.go.kr:8088/{api_key}/json/{SERVICE}"
         self.endpoint = f"{self._base}/1/{PAGE_SIZE}/"
-        self.http_policy = http_policy
+        # 인증키가 URL 경로에 있으므로 리디렉션을 따라가면 안 된다.
+        self.http_policy = HttpPolicy(
+            timeout_seconds=http_policy.timeout_seconds,
+            retry_count=http_policy.retry_count,
+            per_host_delay_seconds=http_policy.per_host_delay_seconds,
+            follow_redirects=False,
+        )
         self.rejected: list[tuple[str, str]] = []
 
     async def collect(self, now: datetime) -> list[Event]:
@@ -50,17 +57,40 @@ class SeoulReservationAdapter:
         return events
 
     async def _fetch_rows(self) -> list[dict[str, object]]:
-        """1회 최대 1,000건이라 총건수(list_total_count)까지 페이지를 넘긴다."""
+        """1회 최대 1,000건이라 총건수까지 페이지를 넘긴다.
+
+        부분 결과를 정상 결과처럼 돌려주면 급감 가드가 조용히 오작동하므로,
+        페이지 수를 미리 고정하고 중복·조기 공백·형식 이상을 모두 실패로 본다.
+        """
+        first = await self._get(f"{self._base}/1/{PAGE_SIZE}/")
+        total = first.get("list_total_count")
+        if not isinstance(total, int) or total < 0:
+            raise ValueError(f"list_total_count가 올바르지 않습니다: {total!r}")
+
         rows: list[dict[str, object]] = []
-        start = 1
-        while True:
-            root = await self._get(f"{self._base}/{start}/{start + PAGE_SIZE - 1}/")
+        seen: set[str] = set()
+        pages = max(1, ceil(total / PAGE_SIZE))
+        for page in range(1, pages + 1):
+            root = first if page == 1 else await self._get(
+                f"{self._base}/{(page - 1) * PAGE_SIZE + 1}/{page * PAGE_SIZE}/"
+            )
             batch = root.get("row", [])
-            rows.extend(batch)
-            total = int(root.get("list_total_count", 0) or 0)
-            if not batch or len(rows) >= total:
-                return rows
-            start += PAGE_SIZE
+            if not isinstance(batch, list):
+                raise ValueError("서울시 API 응답의 row가 목록이 아닙니다")  # noqa: TRY004
+            if not batch:
+                raise SourceUnavailable(f"{page}페이지가 비어 있습니다(총 {total}건 기준)")
+            for item in batch:
+                if not isinstance(item, dict):
+                    raise ValueError("서울시 API 응답의 행이 객체가 아닙니다")  # noqa: TRY004
+                key = str(item.get("SVCID", ""))
+                if key and key in seen:
+                    raise SourceUnavailable(f"{page}페이지에서 같은 SVCID가 반복됩니다")
+                seen.add(key)
+                rows.append(item)
+
+        if len(rows) < total:
+            raise SourceUnavailable(f"{total}건 중 {len(rows)}건만 받았습니다")
+        return rows
 
     async def _get(self, url: str) -> dict[str, object]:
         response = await self.http_policy.get(url)

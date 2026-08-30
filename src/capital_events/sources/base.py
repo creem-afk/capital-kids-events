@@ -19,7 +19,13 @@ def _safe_url(url: str) -> str:
     흘러간다.
     """
     parsed = urlparse(url)
-    return f"{parsed.scheme}://{parsed.netloc}" if parsed.netloc else "(주소 없음)"
+    if not parsed.hostname:
+        return "(주소 없음)"
+    # netloc을 그대로 쓰면 user:password@host 형태의 자격증명이 남는다.
+    authority = parsed.hostname
+    if parsed.port:
+        authority = f"{authority}:{parsed.port}"
+    return f"{parsed.scheme}://{authority}"
 
 
 class SourceUnavailable(RuntimeError):
@@ -40,7 +46,9 @@ class HttpPolicy:
         timeout_seconds: float = 15.0,
         retry_count: int = 2,
         per_host_delay_seconds: float = 0.05,
+        follow_redirects: bool = True,
     ) -> None:
+        self.follow_redirects = follow_redirects
         self.timeout_seconds = timeout_seconds
         self.retry_count = retry_count
         self.per_host_delay_seconds = per_host_delay_seconds
@@ -57,25 +65,31 @@ class HttpPolicy:
         if parsed.scheme not in {"http", "https"} or not parsed.netloc:
             raise SourceUnavailable(f"허용되지 않은 주소입니다: {_safe_url(url)}")
 
-        last_error: Exception | None = None
         for attempt in range(self.retry_count + 1):
             await self._respect_host_spacing(parsed.netloc)
             try:
                 async with httpx.AsyncClient(
                     timeout=self.timeout_seconds,
-                    follow_redirects=True,
+                    follow_redirects=self.follow_redirects,
                     headers={
                         "User-Agent": "CapitalEvents/0.1 (+family-event-index; respectful crawler)"
                     },
                 ) as client:
                     response = await client.get(url, params=params)
+                    if response.is_redirect:
+                        # 키가 경로에 들어가는 출처는 리디렉션을 따라가면 키가 다른
+                        # 호스트로 새어 나간다. 따라가지 않고 실패로 처리한다.
+                        raise SourceUnavailable(
+                            f"리디렉션을 따르지 않습니다: {_safe_url(url)}"
+                        )
                     response.raise_for_status()
                     return response
-            except (httpx.HTTPError, TimeoutError) as exc:
-                last_error = exc
+            except (httpx.HTTPError, TimeoutError):
+                # 예외 객체를 들고 있지 않는다. 원본 메시지에 전체 URL(=키)이 들어 있다.
                 if attempt < self.retry_count:
                     await asyncio.sleep(0.1 * (attempt + 1))
-        raise SourceUnavailable(f"출처에 접속할 수 없습니다: {_safe_url(url)}") from last_error
+        # from None: httpx 원본 예외가 __cause__에 남으면 전체 URL(=키)이 따라온다.
+        raise SourceUnavailable(f"출처에 접속할 수 없습니다: {_safe_url(url)}") from None
 
     async def _respect_host_spacing(self, host: str) -> None:
         async with self._lock:

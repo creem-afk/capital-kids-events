@@ -1,11 +1,12 @@
 import json
 from datetime import timedelta
 
+import httpx
 import pytest
 
 from capital_events.export import UnsafeExportDrop, export_public_feed
 from capital_events.pipeline import PipelineSettings, run_pipeline
-from capital_events.sources.base import HttpPolicy, _safe_url
+from capital_events.sources.base import HttpPolicy, SourceUnavailable, _safe_url
 from capital_events.sources.seoul import SeoulReservationAdapter
 
 
@@ -69,3 +70,41 @@ def test_http_policy_error_hides_path_and_query():
     assert _safe_url("https://apis.data.go.kr/B553457/cultureinfo/period2?serviceKey=SECRET") == (
         "https://apis.data.go.kr"
     )
+
+
+def test_safe_url_strips_credentials_and_path():
+    """서울 키는 경로에, 문화포털 키는 쿼리에 있다. 둘 다 남으면 안 된다."""
+    assert _safe_url("http://openapi.seoul.go.kr:8088/SECRET/json/X/1/1/") == (
+        "http://openapi.seoul.go.kr:8088"
+    )
+    assert _safe_url("https://user:pw@apis.data.go.kr/x?serviceKey=SECRET") == (
+        "https://apis.data.go.kr"
+    )
+
+
+@pytest.mark.asyncio
+async def test_failed_request_does_not_carry_key_in_cause(respx_mock):
+    """httpx 원본 예외가 __cause__에 남으면 전체 URL(=키)이 따라온다."""
+    key = "FAKE-SEOUL-KEY-9999"
+    url = f"http://openapi.seoul.go.kr:8088/{key}/json/X/1/1/"
+    respx_mock.get(url).mock(side_effect=httpx.ConnectError("boom"))
+
+    policy = HttpPolicy(retry_count=0, timeout_seconds=1)
+    with pytest.raises(SourceUnavailable) as caught:
+        await policy.get(url)
+
+    assert key not in str(caught.value)
+    assert key not in repr(caught.value)
+    assert caught.value.__cause__ is None
+
+
+@pytest.mark.asyncio
+async def test_redirect_is_not_followed(respx_mock):
+    """키가 경로에 있는 요청이 리디렉션을 따라가면 다른 호스트로 키가 샌다."""
+    url = "http://openapi.seoul.go.kr:8088/SECRET/json/X/1/1/"
+    respx_mock.get(url).mock(
+        return_value=httpx.Response(302, headers={"Location": "https://evil.example/x"})
+    )
+    policy = HttpPolicy(retry_count=0, follow_redirects=False)
+    with pytest.raises(SourceUnavailable, match="리디렉션"):
+        await policy.get(url)

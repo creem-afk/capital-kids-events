@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -39,6 +40,15 @@ class PipelineSettings:
         )
 
 
+_URL_LIKE = re.compile(r"\S*://\S*")
+
+
+def _safe_error(exc: Exception) -> str:
+    """DB에 남길 오류 문자열. 출처 응답이 요청 URL(=키)을 되돌려줄 수 있다."""
+    message = _URL_LIKE.sub("<주소 생략>", str(exc)).strip()
+    return f"{type(exc).__name__}: {message}"[:200] if message else type(exc).__name__
+
+
 def _path_from_env(name: str, root: Path, default: Path) -> Path:
     value = os.getenv(name, "").strip()
     candidate = Path(value) if value else default
@@ -69,7 +79,7 @@ async def run_pipeline(
             try:
                 return adapter, await adapter.collect(now), ""
             except Exception as exc:  # noqa: BLE001 - isolate each external source boundary
-                return adapter, [], f"{type(exc).__name__}: {exc}"
+                return adapter, [], _safe_error(exc)
 
     results = await asyncio.gather(*(collect_one(adapter) for adapter in adapters))
     repository = EventRepository(settings.db_path)
