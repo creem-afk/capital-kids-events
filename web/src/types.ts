@@ -16,6 +16,15 @@ export interface EventSession {
   capacity?: number | null;
 }
 
+/** 서버 models.py의 GradeTag와 같은 값이어야 한다. */
+export type GradeTag =
+  | "lower_elementary"
+  | "upper_elementary"
+  | "all_elementary"
+  | "elementary_unspecified"
+  | "family"
+  | "preschool";
+
 export interface PublicEvent {
   id: string;
   title: string;
@@ -29,7 +38,7 @@ export interface PublicEvent {
   longitude?: number | null;
   age_min?: number | null;
   age_max?: number | null;
-  grade_tags: string[];
+  grade_tags: GradeTag[];
   audience_inferred: boolean;
   schedule_kind: ScheduleKind;
   event_start: string;

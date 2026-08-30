@@ -17,6 +17,7 @@ const gradeLabels: Record<string, string> = {
   upper_elementary: "초등 고학년",
   all_elementary: "초등 전 학년",
   elementary_unspecified: "초등 대상(학년 미상)",
+  preschool: "유아",
   family: "가족"
 };
 const trustLabels = {

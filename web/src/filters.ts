@@ -1,5 +1,5 @@
 import { deriveBookingStatus } from "./data";
-import type { BookingStatus, EventFilters, PublicEvent } from "./types";
+import type { BookingStatus, EventFilters, GradeTag, PublicEvent } from "./types";
 
 export const DEFAULT_FILTERS: EventFilters = {
   region: "all",
@@ -21,7 +21,7 @@ export function filterEvents(
   return [...events]
     .filter((event) => filters.region === "all" || event.region === filters.region)
     .filter((event) => filters.district === "all" || event.district === filters.district)
-    .filter((event) => filters.grade === "all" || event.grade_tags.includes(filters.grade))
+    .filter((event) => filters.grade === "all" || event.grade_tags.includes(filters.grade as GradeTag))
     .filter((event) => filters.price === "all" || event.price_type === filters.price)
     .filter((event) => filters.category === "all" || event.category === filters.category)
     .filter((event) => {
