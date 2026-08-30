@@ -87,6 +87,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = _build_parser()
     args = parser.parse_args(argv)
     root = Path(args.root).resolve()
+    # 경로 설정도 .env에서 오므로 설정을 만들기 전에 읽어야 한다.
+    load_dotenv(root / ".env")
     settings = PipelineSettings.from_root(root)
     now = datetime.now(KST).replace(microsecond=0)
 
@@ -103,7 +105,6 @@ def main(argv: Sequence[str] | None = None) -> int:
                 repository.close()
             return 0
 
-        load_dotenv(root / ".env")
         adapters = [DemoAdapter()] if args.demo else _build_live_adapters()
         report = asyncio.run(run_pipeline(settings, adapters, now))
         print(

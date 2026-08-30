@@ -28,14 +28,22 @@ describe("EventCard", () => {
 });
 
 it("연중 운영 프로그램은 행사일 대신 운영기간을 보여준다", () => {
-  const longRun = {
-    ...events[0],
-    event_start: "2026-01-02T00:00:00+09:00",
-    event_end: "2026-12-31T23:59:59+09:00"
-  };
+  const longRun = { ...events[0], schedule_kind: "period" as const };
   render(<EventCard event={longRun} favorite={false} onFavorite={() => {}} />);
 
   // 상설전시의 운영 시작일(1월 2일)을 "행사"로 보여주면 그날 열리는 걸로 오해한다.
   expect(screen.queryByText("행사")).toBeNull();
   expect(screen.getByText("운영")).toBeVisible();
+});
+
+it("대상을 추정한 건은 배지로 알린다", () => {
+  // 제목의 "(추측)"과 "공식 정보" 배지가 모순으로 보이지 않도록 함께 표시한다.
+  render(<EventCard event={{ ...events[0], audience_inferred: true }} favorite={false} onFavorite={() => {}} />);
+  expect(screen.getByText("공식 정보", { selector: ".trust-badge" })).toBeVisible();
+  expect(screen.getByText("대상 추정")).toBeVisible();
+});
+
+it("대상이 확인된 건에는 추정 배지를 붙이지 않는다", () => {
+  render(<EventCard event={events[0]} favorite={false} onFavorite={() => {}} />);
+  expect(screen.queryByText("대상 추정")).toBeNull();
 });

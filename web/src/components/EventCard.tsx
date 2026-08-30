@@ -45,7 +45,14 @@ export default function EventCard({ event, favorite, onFavorite }: EventCardProp
   return (
     <article className="event-card">
       <div className="card-topline">
-        <span className={`trust-badge trust-${event.trust_status}`}>{trustLabels[event.trust_status]}</span>
+        <span className="badge-row">
+          <span className={`trust-badge trust-${event.trust_status}`}>{trustLabels[event.trust_status]}</span>
+          {event.audience_inferred && (
+            // 출처는 공식이지만 관람대상이 없어 제목·분야로 추정한 건이다.
+            // 배지가 "공식 정보"뿐이면 제목의 "(추측)"과 모순으로 보인다.
+            <span className="trust-badge trust-inferred" title="출처에 관람대상 정보가 없어 제목·분야로 추정했습니다">대상 추정</span>
+          )}
+        </span>
         <button
           className={`favorite-button${favorite ? " active" : ""}`}
           type="button"

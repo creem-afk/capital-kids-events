@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -23,12 +24,25 @@ class PipelineSettings:
 
     @classmethod
     def from_root(cls, root: Path) -> PipelineSettings:
+        """경로는 .env의 CAPITAL_EVENTS_DB / CAPITAL_EVENTS_OUTPUT으로 덮어쓸 수 있다.
+
+        필터를 바꾼 뒤 실제 결과를 보려면 DB를 비워야 하는데(이전 수집분이 남는다),
+        운영 DB를 지우지 않고 임시 경로로 돌릴 수 있어야 한다.
+        """
         resolved = root.resolve()
         return cls(
             root=resolved,
-            db_path=resolved / "work" / "capital-events.db",
-            output_path=resolved / "web" / "public" / "data" / "events.json",
+            db_path=_path_from_env("CAPITAL_EVENTS_DB", resolved, Path("work") / "capital-events.db"),
+            output_path=_path_from_env(
+                "CAPITAL_EVENTS_OUTPUT", resolved, Path("web") / "public" / "data" / "events.json"
+            ),
         )
+
+
+def _path_from_env(name: str, root: Path, default: Path) -> Path:
+    value = os.getenv(name, "").strip()
+    candidate = Path(value) if value else default
+    return candidate if candidate.is_absolute() else root / candidate
 
 
 @dataclass(frozen=True)

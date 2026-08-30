@@ -101,6 +101,7 @@ class CulturePortalAdapter:
             venue=_text(item, "place"),
             address=_text(node, "placeAddr"),
             grade_tags={"family"},
+            audience_inferred=True,
             event_start=datetime.combine(start_date, time.min, KST),
             event_end=datetime.combine(end_date, time(23, 59, 59), KST),
             price_type=_price_type(price_text),

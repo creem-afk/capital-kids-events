@@ -23,6 +23,8 @@ export interface PublicEvent {
   age_min?: number | null;
   age_max?: number | null;
   grade_tags: string[];
+  audience_inferred: boolean;
+  schedule_kind: "dated" | "period";
   event_start: string;
   event_end: string;
   sessions: EventSession[];
