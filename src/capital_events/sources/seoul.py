@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import ValidationError
 
-from ..models import BookingStatus, Event, PriceType, SourceKind, TrustStatus
+from ..models import BookingStatus, Event, PriceType, ScheduleKind, SourceKind, TrustStatus
 from ..normalize import classify_audience, resolve_region
 from .base import HttpPolicy, SourceUnavailable
 
@@ -138,6 +138,12 @@ class SeoulReservationAdapter:
             venue=str(row.get("PLACENM", "")),
             address=f"{region} {district}".strip(),
             grade_tags=tags,
+            # SVCOPNBGNDT/ENDDT는 개별 회차가 아니라 서비스 운영기간이다.
+            schedule_kind=(
+                ScheduleKind.SINGLE
+                if event_start.date() == event_end.date()
+                else ScheduleKind.OPERATING_PERIOD
+            ),
             event_start=event_start,
             event_end=event_end,
             booking_open=booking_open,

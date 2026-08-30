@@ -3,7 +3,7 @@ from datetime import datetime
 import pytest
 from pydantic import ValidationError
 
-from capital_events.models import Event, TrustStatus
+from capital_events.models import Event, ScheduleKind, TrustStatus
 
 
 def test_event_allows_booking_open_after_event_start():
@@ -72,17 +72,27 @@ def test_public_dict_omits_internal_fields(valid_event):
     assert result["event_start"] == "2026-09-01T10:00:00+09:00"
 
 
-def test_schedule_kind_marks_long_running_programs(valid_event):
-    """연중 상설전시의 운영 시작일을 '행사일'로 다루면 그날 열리는 걸로 오해한다."""
+def test_schedule_kind_is_not_guessed_from_duration(valid_event):
+    """기간 길이로 정하면 14일 토요일 프로그램은 매일 행사가 되고 18일짜리는 사라진다."""
     payload = valid_event.model_dump()
     payload["event_start"] = datetime.fromisoformat("2026-01-02T00:00:00+09:00")
     payload["event_end"] = datetime.fromisoformat("2026-12-31T23:59:59+09:00")
-    assert Event(**payload).schedule_kind == "period"
+    payload.pop("schedule_kind", None)
+    assert Event(**payload).schedule_kind == ScheduleKind.UNKNOWN
 
 
-def test_schedule_kind_defaults_to_dated(valid_event):
-    """이틀짜리 행사는 그대로 개별 회차로 본다."""
+@pytest.mark.parametrize(
+    ("legacy", "start", "end", "expected"),
+    [
+        ("period", "2026-01-02", "2026-12-31", ScheduleKind.OPERATING_PERIOD),
+        ("dated", "2026-09-01", "2026-09-01", ScheduleKind.SINGLE),
+        ("dated", "2026-09-01", "2026-09-03", ScheduleKind.RANGE),
+    ],
+)
+def test_legacy_schedule_values_migrate(valid_event, legacy, start, end, expected):
+    """캐시 DB가 복원되면 옛 dated/period 값이 그대로 들어온다."""
     payload = valid_event.model_dump()
-    payload["event_start"] = datetime.fromisoformat("2026-09-01T10:00:00+09:00")
-    payload["event_end"] = datetime.fromisoformat("2026-09-02T12:00:00+09:00")
-    assert Event(**payload).schedule_kind == "dated"
+    payload["event_start"] = datetime.fromisoformat(f"{start}T10:00:00+09:00")
+    payload["event_end"] = datetime.fromisoformat(f"{end}T12:00:00+09:00")
+    payload["schedule_kind"] = legacy
+    assert Event(**payload).schedule_kind == expected

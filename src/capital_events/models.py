@@ -1,14 +1,28 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime
 from enum import StrEnum
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, model_validator
 
-# 이보다 오래 이어지면 개별 회차가 아니라 상시·장기 운영으로 본다.
-# 두 공공 API 모두 실제 회차(sessions) 정보를 주지 않아 기간 길이로 가를 수밖에 없다.
-LONG_RUN = timedelta(days=14)
+
+class ScheduleKind(StrEnum):
+    """일정의 의미. 기간 길이로 추정하지 않고 출처가 알려주는 대로 어댑터가 정한다.
+
+    14일 기준으로 갈랐을 때, 14일짜리 토요일 프로그램은 기간 내내 매일 행사처럼
+    표시되고 18일짜리 같은 프로그램은 달력에서 통째로 빠지는 문제가 있었다.
+    """
+
+    SINGLE = "single"                      # 하루짜리 행사
+    RANGE = "range"                        # 여러 날에 걸친 행사(문화포털 전시·공연)
+    RECURRING = "recurring"                # 실제 회차 목록이 있는 반복 일정
+    OPERATING_PERIOD = "operating_period"  # 서비스 운영기간(서울 예약 API)
+    UNKNOWN = "unknown"                    # 판단할 정보가 부족
+
+
+# 기존 캐시 DB에 남아 있는 옛 값. 스키마를 바꿔도 캐시가 그대로 복원되므로 변환한다.
+_LEGACY_SCHEDULE = {"dated", "period"}
 
 
 class TrustStatus(StrEnum):
@@ -73,8 +87,7 @@ class Event(BaseModel):
     grade_tags: set[str] = Field(default_factory=set)
     # 출처에 관람대상 항목이 없어 제목·분야로 추정한 건인지. 화면에서 구분해 보여준다.
     audience_inferred: bool = False
-    # 개별 회차인지(dated) 장기 운영기간인지(period). 아래 검증기가 기간으로 정한다.
-    schedule_kind: Literal["dated", "period"] = "dated"
+    schedule_kind: ScheduleKind = ScheduleKind.UNKNOWN
     event_start: datetime
     event_end: datetime
     sessions: list[EventSession] = Field(default_factory=list)
@@ -100,6 +113,24 @@ class Event(BaseModel):
     source_payload: dict[str, Any] = Field(default_factory=dict, exclude=True)
     internal_failure_count: int = Field(default=0, ge=0, exclude=True)
 
+    @model_validator(mode="before")
+    @classmethod
+    def migrate_legacy_schedule(cls, data: Any) -> Any:
+        """캐시 DB에 남은 dated/period를 새 값으로 옮긴다."""
+        if not isinstance(data, dict):
+            return data
+        kind = data.get("schedule_kind")
+        if kind not in _LEGACY_SCHEDULE:
+            return data
+        migrated = dict(data)
+        if kind == "period":
+            migrated["schedule_kind"] = ScheduleKind.OPERATING_PERIOD
+        else:
+            start, end = data.get("event_start"), data.get("event_end")
+            same_day = bool(start) and bool(end) and str(start)[:10] == str(end)[:10]
+            migrated["schedule_kind"] = ScheduleKind.SINGLE if same_day else ScheduleKind.RANGE
+        return migrated
+
     @model_validator(mode="after")
     def validate_event(self) -> Event:
         for name in (
@@ -117,10 +148,6 @@ class Event(BaseModel):
 
         if self.event_end < self.event_start:
             raise ValueError("event_end must not precede event_start")
-        # 서울 공공서비스예약의 운영기간처럼 오래 이어지는 건은 특정 날짜의 행사가 아니다.
-        # 서버와 화면이 같은 기준을 쓰도록 여기서 한 번만 정한다.
-        if self.event_end - self.event_start > LONG_RUN:
-            self.schedule_kind = "period"
         if (
             self.booking_open is not None
             and self.booking_close is not None

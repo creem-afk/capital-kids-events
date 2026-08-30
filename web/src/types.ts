@@ -3,6 +3,13 @@ export type BookingStatus = "upcoming" | "open" | "closing_soon" | "closed" | "c
 export type PriceType = "free" | "paid" | "unknown";
 export type TrustStatus = "official" | "booking_verified" | "needs_review";
 
+export type ScheduleKind =
+  | "single"            // 하루짜리 행사
+  | "range"             // 여러 날에 걸친 행사
+  | "recurring"         // 회차가 있는 반복 일정
+  | "operating_period"  // 서비스 운영기간
+  | "unknown";
+
 export interface EventSession {
   start: string;
   end?: string | null;
@@ -24,7 +31,7 @@ export interface PublicEvent {
   age_max?: number | null;
   grade_tags: string[];
   audience_inferred: boolean;
-  schedule_kind: "dated" | "period";
+  schedule_kind: ScheduleKind;
   event_start: string;
   event_end: string;
   sessions: EventSession[];

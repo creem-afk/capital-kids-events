@@ -27,6 +27,13 @@ async function pinClockToFeed(page: Page): Promise<FeedEvent[]> {
   return events;
 }
 
+/** 두 ISO 날짜가 몇 달 차이인지. 문자열만 다뤄 시간대 변환을 피한다. */
+function monthGap(from: string, to: string): number {
+  const [fy, fm] = from.slice(0, 7).split("-").map(Number);
+  const [ty, tm] = to.slice(0, 7).split("-").map(Number);
+  return (ty - fy) * 12 + (tm - fm);
+}
+
 /** "2026-08-19T21:53:00+09:00" -> "8월 19일" (문자열만 다뤄 시간대 변환을 피한다) */
 function dayLabel(isoDate: string): string {
   const [, month, day] = isoDate.slice(0, 10).split("-");
@@ -59,7 +66,13 @@ test("달력 날짜와 관심 행사 버튼을 키보드·터치로 조작할 �
 
   await page.goto("/");
 
-  const eventDay = page.getByRole("button", { name: new RegExp(`${dayLabel(target.event_start)}.*행사 1건`) });
+  // 예약 시작(기준 시각)과 행사일이 다른 달일 수 있다. 달력을 해당 달로 옮긴다.
+  const monthsAhead = monthGap(events[0].booking_open ?? target.event_start, target.event_start);
+  for (let step = 0; step < monthsAhead; step += 1) {
+    await page.getByRole("button", { name: "다음 달" }).click();
+  }
+
+  const eventDay = page.getByRole("button", { name: new RegExp(`${dayLabel(target.event_start)}.*정확한 행사 1건`) });
   await expect(eventDay).toBeVisible();
   await eventDay.click();
   await expect(page.getByText(`${targetDay} 선택`)).toBeVisible();

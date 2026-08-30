@@ -15,6 +15,7 @@ from .models import (
     BookingStatus,
     Event,
     PriceType,
+    ScheduleKind,
     SourceKind,
     TrustStatus,
 )
@@ -64,6 +65,7 @@ class DemoAdapter:
                     grade_tags={grade, "family"} if grade != "family" else {"family"},
                     event_start=start,
                     event_end=end,
+                    schedule_kind=ScheduleKind.SINGLE,
                     booking_open=now - timedelta(days=1),
                     booking_close=start - timedelta(days=1),
                     booking_status=BookingStatus.OPEN,

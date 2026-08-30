@@ -6,7 +6,7 @@ from urllib.parse import urlsplit, urlunsplit
 from xml.etree import ElementTree
 from zoneinfo import ZoneInfo
 
-from ..models import Event, PriceType, SourceKind, TrustStatus
+from ..models import Event, PriceType, ScheduleKind, SourceKind, TrustStatus
 from ..normalize import looks_family_friendly, region_from_parts
 from .base import HttpPolicy, SourceUnavailable
 
@@ -100,6 +100,9 @@ class CulturePortalAdapter:
             venue=_text(item, "place"),
             address=_text(node, "placeAddr"),
             grade_tags={"family"},
+            schedule_kind=(
+                ScheduleKind.SINGLE if start_date == end_date else ScheduleKind.RANGE
+            ),
             audience_inferred=True,
             event_start=datetime.combine(start_date, time.min, KST),
             event_end=datetime.combine(end_date, time(23, 59, 59), KST),

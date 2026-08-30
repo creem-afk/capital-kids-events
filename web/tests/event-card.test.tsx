@@ -28,12 +28,12 @@ describe("EventCard", () => {
 });
 
 it("연중 운영 프로그램은 행사일 대신 운영기간을 보여준다", () => {
-  const longRun = { ...events[0], schedule_kind: "period" as const };
+  const longRun = { ...events[0], schedule_kind: "operating_period" as const };
   render(<EventCard event={longRun} favorite={false} onFavorite={() => {}} />);
 
   // 상설전시의 운영 시작일(1월 2일)을 "행사"로 보여주면 그날 열리는 걸로 오해한다.
   expect(screen.queryByText("행사")).toBeNull();
-  expect(screen.getByText("운영")).toBeVisible();
+  expect(screen.getByText("운영 기간")).toBeVisible();
 });
 
 it("대상을 추정한 건은 배지로 알린다", () => {

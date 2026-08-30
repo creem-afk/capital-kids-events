@@ -1,12 +1,23 @@
 import type { PublicEvent } from "./types";
 
 /**
- * 개별 회차가 아니라 상시·장기 운영인지. 판정은 서버(models.py)가 하고 화면은 결과만 쓴다.
- *
- * 서울 공공서비스예약의 SVCOPNBGNDT/ENDDT는 회차가 아니라 서비스 운영기간이라,
- * 연중 상설전시의 운영 시작일(1월 2일)을 "행사일"로 보여주면 사용자가 오해한다.
- * 두 공공 API 모두 실제 회차(sessions)를 주지 않아 기간 길이로 가를 수밖에 없다.
+ * 특정 날짜에 열리는 행사인가. 판정은 서버(models.py)의 schedule_kind가 하고
+ * 화면은 결과만 쓴다. 기간 길이로 추정하면 14일짜리 토요일 프로그램이 기간 내내
+ * 매일 행사처럼 보이고, 18일짜리 같은 프로그램은 달력에서 통째로 빠진다.
  */
-export function isLongRun(event: PublicEvent): boolean {
-  return event.schedule_kind === "period";
+export function isDatedEvent(event: PublicEvent): boolean {
+  return event.schedule_kind === "single" || event.schedule_kind === "recurring";
 }
+
+/** 운영기간·기간행사처럼 "그 기간에 하고는 있는" 일정. */
+export function isPeriodEvent(event: PublicEvent): boolean {
+  return event.schedule_kind === "range" || event.schedule_kind === "operating_period";
+}
+
+export const scheduleLabels: Record<PublicEvent["schedule_kind"], string> = {
+  single: "행사",
+  range: "행사 기간",
+  recurring: "반복 일정",
+  operating_period: "운영 기간",
+  unknown: "일정 확인 필요"
+};

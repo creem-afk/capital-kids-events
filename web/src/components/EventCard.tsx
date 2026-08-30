@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { isLongRun } from "../schedule";
+import { isDatedEvent, scheduleLabels } from "../schedule";
 import type { PublicEvent } from "../types";
 
 interface EventCardProps {
@@ -72,11 +72,14 @@ export default function EventCard({ event, favorite, onFavorite }: EventCardProp
       <dl className="event-facts">
         <div><dt>대상</dt><dd>{grades || "공식 페이지 확인"}</dd></div>
         <div><dt>비용</dt><dd>{event.price_text || "공식 페이지 확인"}</dd></div>
-        {isLongRun(event) ? (
-          <div><dt>운영</dt><dd>{rangeFormatter.format(new Date(event.event_start))} ~ {rangeFormatter.format(new Date(event.event_end))}</dd></div>
-        ) : (
-          <div><dt>행사</dt><dd>{dateFormatter.format(new Date(event.event_start))}</dd></div>
-        )}
+        <div>
+          <dt>{scheduleLabels[event.schedule_kind]}</dt>
+          <dd>
+            {isDatedEvent(event)
+              ? dateFormatter.format(new Date(event.event_start))
+              : `${rangeFormatter.format(new Date(event.event_start))} ~ ${rangeFormatter.format(new Date(event.event_end))}`}
+          </dd>
+        </div>
         <div><dt>예약</dt><dd>{event.booking_open ? dateFormatter.format(new Date(event.booking_open)) : "상시·확인 필요"}</dd></div>
       </dl>
       <div className="card-actions">
