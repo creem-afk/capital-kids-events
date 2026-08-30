@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import html
 import re
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -71,7 +72,7 @@ class SeoulReservationAdapter:
         return Event(
             id=f"seoul:{row['SVCID']}",
             title=str(row["SVCNM"]),
-            summary=str(row.get("DTLCONT", "")),
+            summary=_clean_summary(str(row.get("DTLCONT", ""))),
             category=str(row.get("MINCLASSNM", "culture")),
             region="서울",
             district=str(row.get("AREANM", "")),
@@ -94,6 +95,26 @@ class SeoulReservationAdapter:
             trust_status=TrustStatus.OFFICIAL,
             last_checked_at=now,
         )
+
+
+# DTLCONT는 실데이터 377건 중 366건이 아래 구조로 온다. 나머지 11건은 빈 문자열이다.
+#   1. 공공시설 예약서비스 이용시 필수 준수사항 ... 2. 시설예약 ... 3. 상세내용 <실제 내용>
+# 앞의 공통 안내문을 그대로 두면 모든 카드가 같은 약관으로 시작한다.
+_DETAIL_MARKER = "3. 상세내용"
+_HTML_TAG = re.compile(r"<[^>]+>")
+_SUMMARY_MAX = 300
+
+
+def _clean_summary(text: str) -> str:
+    _, marker, body = text.partition(_DETAIL_MARKER)
+    value = body if marker else text
+    value = html.unescape(html.unescape(value))
+    value = _HTML_TAG.sub(" ", value)
+    value = re.sub(r"\s+", " ", value)
+    # 태그를 공백으로 바꾸면 "찾아라 !", "( 전 학년 ) 과" 같은 구두점 주변 공백이 남는다.
+    value = re.sub(r"\s+([),.!?;:%\]])", r"\1", value)
+    value = re.sub(r"([(\[])\s+", r"\1", value)
+    return value.strip()[:_SUMMARY_MAX]
 
 
 def _auth_error_message(body: str) -> str:
