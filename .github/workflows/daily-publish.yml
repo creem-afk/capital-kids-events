@@ -36,6 +36,18 @@ jobs:
           python-version: "3.11"
           cache: pip
       - run: python -m pip install -e .
+      # 급감 가드(직전 공개 건수 대비 50%)와 출처 연속 실패 허용은 work/capital-events.db에
+      # 쌓인 이전 실행 상태를 읽어야 동작한다. 새 체크아웃에서는 기준값이 없어 무력화된다.
+      # 캐시 항목은 한 번 쓰면 불변이라, 키에 run_id를 넣어 매 실행 새로 저장하고
+      # restore-keys 접두어로 직전 것을 복원한다.
+      - name: Restore collection state
+        uses: actions/cache@v4
+        with:
+          path: work
+          key: events-db-${{ github.run_id }}
+          restore-keys: |
+            events-db-
+
       - name: Collect and export events
         env:
           CULTURE_API_KEY: ${{ secrets.CULTURE_API_KEY }}

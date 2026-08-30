@@ -15,6 +15,13 @@ def normalize_title(text: str) -> str:
     return _WHITESPACE.sub(" ", value).strip().casefold()
 
 
+# "1~3학년"만 보고 초등으로 단정하면 중·고등 학급 대상 행사가 저학년으로 분류된다.
+# 실제로 "[송파책박물관][중고등 1~3학년 학급]"이 lower_elementary로 들어왔다.
+_SECONDARY_SCHOOL = re.compile(r"중고등|중·고등|중학|중등|고등|고교")
+_ELEMENTARY = re.compile(r"초등")
+_GRADE_RANGE = re.compile(r"(\d)\s*(?:~|-|–|—|∼)\s*(\d)\s*학년")
+
+
 def classify_grade_tags(text: str) -> set[str]:
     compact = re.sub(r"\s+", "", text)
     tags: set[str] = set()
@@ -28,24 +35,55 @@ def classify_grade_tags(text: str) -> set[str]:
     if "고학년" in compact:
         tags.add("upper_elementary")
 
-    for start_text, end_text in re.findall(
-        r"(?:초등(?:학교)?)?(\d)\s*(?:~|-|–|—|∼)\s*(\d)학년",
-        text,
-    ):
-        start, end = int(start_text), int(end_text)
-        if start <= 1 and end >= 6:
-            tags.add("all_elementary")
-        elif end <= 3:
-            tags.add("lower_elementary")
-        elif start >= 4:
-            tags.add("upper_elementary")
-        else:
-            tags.add("all_elementary")
+    # 학교급이 중·고로 적혀 있으면 학년 범위를 초등으로 읽지 않는다.
+    # 초등이 함께 적힌 경우("초등·중등 1~3학년")는 초등도 대상이므로 그대로 본다.
+    read_grade_range = not _SECONDARY_SCHOOL.search(compact) or bool(_ELEMENTARY.search(compact))
+    if read_grade_range:
+        for start_text, end_text in _GRADE_RANGE.findall(text):
+            start, end = int(start_text), int(end_text)
+            if start <= 1 and end >= 6:
+                tags.add("all_elementary")
+            elif end <= 3:
+                tags.add("lower_elementary")
+            elif start >= 4:
+                tags.add("upper_elementary")
+            else:
+                tags.add("all_elementary")
 
     if "all_elementary" in tags:
         tags.discard("lower_elementary")
         tags.discard("upper_elementary")
     return tags
+
+
+# 서울 공공서비스예약의 AREANM은 서울 자치구만 오지 않는다. 실측(2026-08-30)에서
+# 과천시 16건, 상주시 1건이 나왔다. region을 "서울"로 고정하면 "서울 · 과천시" 같은
+# 모순이 생기고, 수도권 밖 행사가 서울로 섞인다.
+_SEOUL_DISTRICTS = frozenset(
+    ["종로구", "중구", "용산구", "성동구", "광진구", "동대문구", "중랑구", "성북구", "강북구", "도봉구", "노원구", "은평구", "서대문구", "마포구", "양천구", "강서구", "구로구", "금천구", "영등포구", "동작구", "관악구", "서초구", "강남구", "송파구", "강동구"]
+)
+_INCHEON_DISTRICTS = frozenset(
+    ["중구", "동구", "미추홀구", "연수구", "남동구", "부평구", "계양구", "서구", "강화군", "옹진군"]
+)
+_GYEONGGI_CITIES = frozenset(
+    ["수원시", "성남시", "의정부시", "안양시", "부천시", "광명시", "평택시", "동두천시", "안산시", "고양시", "과천시", "구리시", "남양주시", "오산시", "시흥시", "군포시", "의왕시", "하남시", "용인시", "파주시", "이천시", "안성시", "김포시", "화성시", "광주시", "양주시", "포천시", "여주시", "연천군", "가평군", "양평군"]
+)
+
+
+def region_from_district(name: str) -> tuple[str, str]:
+    """시군구 이름만 주어졌을 때 수도권 시도를 정한다.
+
+    서울과 인천에 같은 이름의 구가 있어(중구·동구·서구) 서울을 먼저 본다. 서울시가
+    운영하는 출처라 서울 자치구일 가능성이 압도적으로 높다.
+    """
+    district = name.strip()
+    if district in _SEOUL_DISTRICTS:
+        return "서울", district
+    if district in _GYEONGGI_CITIES:
+        return "경기", district
+    if district in _INCHEON_DISTRICTS:
+        return "인천", district
+    raise ValueError(f"수도권 시군구가 아닙니다: {name}")
 
 
 def normalize_region(address: str) -> tuple[str, str]:

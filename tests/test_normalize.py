@@ -5,6 +5,7 @@ from capital_events.normalize import (
     looks_family_friendly,
     normalize_region,
     normalize_title,
+    region_from_district,
 )
 
 
@@ -69,3 +70,27 @@ def test_family_filter_keeps_explicit_signals():
 def test_family_filter_accepts_weak_experience_signal():
     """대상이 안 적힌 체험교육은 느슨하게 통과시킨다(오탐 감수)."""
     assert looks_family_friendly("국립기상박물관 9월 체험교육 프로그램", "교육/체험")
+
+
+def test_grade_tags_reject_secondary_school_ranges():
+    """'중고등 1~3학년'이 초등 저학년으로 분류되던 걸 잡는다."""
+    assert classify_grade_tags("[송파책박물관][중고등 1~3학년 학급]") == set()
+    assert classify_grade_tags("중학교 1~3학년") == set()
+    assert classify_grade_tags("고등 1~3학년") == set()
+
+
+def test_grade_tags_keep_elementary_ranges():
+    """초등이 함께 적히면 학년 범위를 그대로 읽는다."""
+    assert classify_grade_tags("초등 1~3학년") == {"lower_elementary"}
+    assert classify_grade_tags("초등 4~6학년") == {"upper_elementary"}
+    assert classify_grade_tags("초등 1~6학년") == {"all_elementary"}
+    assert classify_grade_tags("초등·중등 1~3학년") == {"lower_elementary"}
+
+
+def test_region_from_district_maps_outside_seoul():
+    """서울 출처가 과천시 행사를 '서울 · 과천시'로 표시하던 걸 잡는다."""
+    assert region_from_district("종로구") == ("서울", "종로구")
+    assert region_from_district("과천시") == ("경기", "과천시")
+    assert region_from_district("부평구") == ("인천", "부평구")
+    with pytest.raises(ValueError):
+        region_from_district("상주시")

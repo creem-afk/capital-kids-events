@@ -8,10 +8,13 @@ from zoneinfo import ZoneInfo
 from pydantic import ValidationError
 
 from ..models import BookingStatus, Event, PriceType, SourceKind, TrustStatus
-from ..normalize import classify_grade_tags
+from ..normalize import classify_grade_tags, region_from_district
 from .base import HttpPolicy, SourceUnavailable
 
 KST = ZoneInfo("Asia/Seoul")
+
+SERVICE = "ListPublicReservationCulture"
+PAGE_SIZE = 1000
 
 
 class SeoulReservationAdapter:
@@ -22,29 +25,13 @@ class SeoulReservationAdapter:
         if not api_key.strip():
             raise SourceUnavailable("서울시 Open API 키가 없습니다")
         # openapi.seoul.go.kr는 8088 포트에서 https를 받지 않는다(실측: 연결 실패).
-        self.endpoint = (
-            "http://openapi.seoul.go.kr:8088/"
-            f"{api_key}/json/ListPublicReservationCulture/1/1000/"
-        )
+        self._base = f"http://openapi.seoul.go.kr:8088/{api_key}/json/{SERVICE}"
+        self.endpoint = f"{self._base}/1/{PAGE_SIZE}/"
         self.http_policy = http_policy
 
     async def collect(self, now: datetime) -> list[Event]:
-        response = await self.http_policy.get(self.endpoint)
-        try:
-            payload = response.json()
-        except ValueError as exc:
-            # 인증키가 틀리면 /json/ 경로여도 XML <RESULT>를 돌려준다.
-            raise ValueError(_auth_error_message(response.text)) from exc
-        root = payload.get("ListPublicReservationCulture")
-        if root is None:
-            error = payload.get("RESULT", {})
-            raise ValueError(error.get("MESSAGE", "서울시 API 응답 형식이 변경되었습니다"))
-        result = root.get("RESULT", {})
-        if result.get("CODE") not in {None, "INFO-000"}:
-            raise ValueError(result.get("MESSAGE", "서울시 API 오류"))
-
         events: list[Event] = []
-        for row in root.get("row", []):
+        for row in await self._fetch_rows():
             target = str(row.get("USETGTINFO", ""))
             tags = classify_grade_tags(f"{row.get('SVCNM', '')} {target}")
             if not tags:
@@ -55,6 +42,35 @@ class SeoulReservationAdapter:
                 # 한 건이 깨졌다고 나머지 수백 건을 버리지 않는다.
                 continue
         return events
+
+    async def _fetch_rows(self) -> list[dict[str, object]]:
+        """1회 최대 1,000건이라 총건수(list_total_count)까지 페이지를 넘긴다."""
+        rows: list[dict[str, object]] = []
+        start = 1
+        while True:
+            root = await self._get(f"{self._base}/{start}/{start + PAGE_SIZE - 1}/")
+            batch = root.get("row", [])
+            rows.extend(batch)
+            total = int(root.get("list_total_count", 0) or 0)
+            if not batch or len(rows) >= total:
+                return rows
+            start += PAGE_SIZE
+
+    async def _get(self, url: str) -> dict[str, object]:
+        response = await self.http_policy.get(url)
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            # 인증키가 틀리면 /json/ 경로여도 XML <RESULT>를 돌려준다.
+            raise ValueError(_auth_error_message(response.text)) from exc
+        root = payload.get(SERVICE)
+        if root is None:
+            error = payload.get("RESULT", {})
+            raise ValueError(error.get("MESSAGE", "서울시 API 응답 형식이 변경되었습니다"))
+        result = root.get("RESULT", {})
+        if result.get("CODE") not in {None, "INFO-000"}:
+            raise ValueError(result.get("MESSAGE", "서울시 API 오류"))
+        return root
 
     def _build_event(
         self,
@@ -69,15 +85,17 @@ class SeoulReservationAdapter:
         booking_close = _parse_seoul_datetime(str(row["RCPTENDDT"]))
         price_text = str(row.get("PAYATNM", ""))
         url = str(row["SVCURL"])
+        # AREANM에 과천시·상주시처럼 서울 밖 값이 온다. 수도권이 아니면 예외로 걸러진다.
+        region, district = region_from_district(str(row.get("AREANM", "")))
         return Event(
             id=f"seoul:{row['SVCID']}",
             title=str(row["SVCNM"]),
             summary=_clean_summary(str(row.get("DTLCONT", ""))),
             category=str(row.get("MINCLASSNM", "culture")),
-            region="서울",
-            district=str(row.get("AREANM", "")),
+            region=region,
+            district=district,
             venue=str(row.get("PLACENM", "")),
-            address=f"서울특별시 {row.get('AREANM', '')}",
+            address=f"{region} {district}".strip(),
             grade_tags=tags,
             event_start=event_start,
             event_end=event_end,
