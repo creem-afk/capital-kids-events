@@ -20,6 +20,7 @@ from .models import (
     SourceKind,
     TrustStatus,
 )
+from .normalize import REGION_DISTRICTS
 from .pipeline import PipelineSettings, run_pipeline
 from .repository import EventRepository
 from .sources import (
@@ -104,14 +105,23 @@ def main(argv: Sequence[str] | None = None) -> int:
             # 캐시가 사라졌을 때 게시된 피드로 이전 상태를 되살린다. 빈 DB로 시작하면
             # 급감 가드의 기준값이 없어 아무 사고나 조용히 통과한다.
             payload = json.loads(Path(args.feed).read_text(encoding="utf-8"))
-            events = [Event.model_validate(row) for row in payload.get("events", [])]
+            events = []
+            skipped = 0
+            for row in payload.get("events", []):
+                event = Event.model_validate(row)
+                # 예전 피드에는 지금 계약을 어기는 행이 있다(시군구 공란 등).
+                # 그대로 들이면 방금 강화한 검사가 우리 데이터에 걸린다.
+                if event.district in REGION_DISTRICTS.get(event.region, frozenset()):
+                    events.append(event)
+                else:
+                    skipped += 1
             repository = EventRepository(settings.db_path)
             try:
                 repository.upsert_events(events)
                 repository.record_export(len(events), now)
             finally:
                 repository.close()
-            print(f"이전 상태 복구: {len(events)}건")
+            print(f"이전 상태 복구: {len(events)}건 (계약 위반 {skipped}건 제외)")
             return 0
         if args.command == "export":
             repository = EventRepository(settings.db_path)

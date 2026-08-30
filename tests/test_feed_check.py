@@ -129,3 +129,16 @@ def test_detects_tampered_feed(tmp_path, name, mutate, needle):
     mutate(payload)
     payload["event_count"] = len(payload["events"])
     assert any(needle in problem for problem in check_feed(_write(tmp_path, payload), now=NOW))
+
+
+def test_single_source_failure_does_not_block_deploy(tmp_path):
+    """한 출처가 하루 실패했다고 배포를 막으면 안 된다. 3회 연속이 진짜 문제다."""
+    payload = _feed([_event()])
+    payload["source_health"][1].update(consecutive_failures=1, last_item_count=0)
+    assert check_feed(_write(tmp_path, payload), now=NOW) == []
+
+
+def test_repeated_source_failure_is_flagged(tmp_path):
+    payload = _feed([_event()])
+    payload["source_health"][1].update(consecutive_failures=3, last_item_count=0)
+    assert any("source_failing_repeatedly" in p for p in check_feed(_write(tmp_path, payload), now=NOW))

@@ -93,8 +93,11 @@ def check_feed(path: Path, *, now: datetime | None = None, allow_demo: bool = Fa
     for row in rows:
         if "last_error" in row:
             problems.append(f"public_last_error_present:{row.get('source_key')}")
-        if not allow_demo and int(row.get("last_item_count") or 0) <= 0:
-            problems.append(f"source_has_no_items:{row.get('source_key')}")
+        # 한 번 실패했다고 배포를 막지 않는다. 3회 연속 실패하면 그 출처 행사는
+        # visible_events에서 숨겨지므로, 그때가 진짜 문제다.
+        failures = int(row.get("consecutive_failures") or 0)
+        if not allow_demo and failures >= 3:
+            problems.append(f"source_failing_repeatedly:{row.get('source_key')}:{failures}")
 
     return problems
 
