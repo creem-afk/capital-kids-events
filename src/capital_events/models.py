@@ -109,8 +109,6 @@ class Event(BaseModel):
 
         if self.event_end < self.event_start:
             raise ValueError("event_end must not precede event_start")
-        if self.booking_open is not None and self.booking_open > self.event_start:
-            raise ValueError("booking_open must not follow event_start")
         if (
             self.booking_open is not None
             and self.booking_close is not None

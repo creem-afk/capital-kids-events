@@ -1,20 +1,34 @@
 from __future__ import annotations
 
+import html
 from datetime import date, datetime, time
 from xml.etree import ElementTree
 from zoneinfo import ZoneInfo
 
 from ..models import Event, PriceType, SourceKind, TrustStatus
-from ..normalize import classify_grade_tags, normalize_region
+from ..normalize import looks_family_friendly, region_from_parts
 from .base import HttpPolicy, SourceUnavailable
 
 KST = ZoneInfo("Asia/Seoul")
 
+# period2 한 번에 받을 수 있는 최대치. 기본값은 10이라 반드시 지정해야 한다.
+PAGE_SIZE = 100
+# 개발계정 일일 트래픽은 1,000건이다. 목록 12회 + 상세 N회가 이 안에 들어와야 한다.
+MAX_DETAIL_CALLS = 300
+
 
 class CulturePortalAdapter:
+    """문화포털(한눈에보는문화정보조회서비스).
+
+    이 API에는 관람대상 필드가 없다(period2·detail2 모두). 그래서 학년 태그를 만들 수
+    없고, 제목·분야만으로 어린이·가족 행사를 느슨하게 고른 뒤 `family` 태그만 붙인다.
+    목록(period2)에는 가격·상세주소·원문 링크가 없어서, 통과한 건에 한해 detail2를
+    한 번씩 더 부른다.
+    """
+
     name = "문화포털"
     source_key = "culture-portal"
-    endpoint = "https://apis.data.go.kr/B553457/cultureinfo/period2"
+    endpoint = "https://apis.data.go.kr/B553457/cultureinfo"
 
     def __init__(self, api_key: str, http_policy: HttpPolicy) -> None:
         if not api_key.strip():
@@ -23,65 +37,109 @@ class CulturePortalAdapter:
         self.http_policy = http_policy
 
     async def collect(self, now: datetime) -> list[Event]:
+        candidates = [
+            item
+            for item in await self._fetch_period(now)
+            if looks_family_friendly(f"{_text(item, 'title')} {_text(item, 'realmName')}")
+        ]
+
+        events: list[Event] = []
+        for item in candidates[:MAX_DETAIL_CALLS]:
+            try:
+                events.append(await self._build_event(item, now))
+            except (ValueError, TypeError, KeyError):
+                # 수도권 밖이거나 날짜·링크가 깨진 건은 건너뛴다.
+                continue
+        return events
+
+    async def _fetch_period(self, now: datetime) -> list[ElementTree.Element]:
+        start = now.date()
+        end = now.replace(year=now.year + 1).date()
+        items: list[ElementTree.Element] = []
+        page = 1
+        while True:
+            root = await self._get(
+                "period2",
+                {
+                    "from": start.isoformat().replace("-", ""),
+                    "to": end.isoformat().replace("-", ""),
+                    "numOfrows": PAGE_SIZE,
+                    "PageNo": page,
+                },
+            )
+            batch = root.findall(".//item")
+            items.extend(batch)
+            total = int(root.findtext(".//totalCount") or 0)
+            if not batch or len(items) >= total:
+                return items
+            page += 1
+
+    async def _build_event(self, item: ElementTree.Element, now: datetime) -> Event:
+        region, district = region_from_parts(_text(item, "area"), _text(item, "sigungu"))
+        start_date = _parse_compact_date(_text(item, "startDate"))
+        end_date = _parse_compact_date(_text(item, "endDate"))
+
+        seq = _text(item, "seq")
+        detail = await self._get("detail2", {"seq": seq})
+        node = detail.find(".//item")
+        if node is None:
+            raise ValueError(f"상세 정보를 받지 못했습니다: {seq}")
+
+        url = _text(node, "url")
+        if not url:
+            raise ValueError(f"원문 링크가 없습니다: {seq}")
+        price_text = _text(node, "price")
+
+        return Event(
+            id=f"culture:{seq}",
+            # 관람대상 필드가 없어 제목·분야로 추정한 건이라는 걸 화면에서 바로 알아야 한다.
+            title=f'(추측) {_clean(_text(item, "title"))}',
+            summary=_clean(_text(node, "contents1"))[:300],
+            category=_text(item, "realmName") or "culture",
+            region=region,
+            district=district,
+            venue=_text(item, "place"),
+            address=_text(node, "placeAddr"),
+            grade_tags={"family"},
+            event_start=datetime.combine(start_date, time.min, KST),
+            event_end=datetime.combine(end_date, time(23, 59, 59), KST),
+            price_type=_price_type(price_text),
+            price_text=_clean(price_text),
+            source_name=self.name,
+            source_url=url,
+            source_key=self.source_key,
+            source_kind=SourceKind.PUBLIC_API,
+            trust_status=TrustStatus.OFFICIAL,
+            last_checked_at=now,
+        )
+
+    async def _get(self, operation: str, params: dict[str, object]) -> ElementTree.Element:
         response = await self.http_policy.get(
-            self.endpoint,
-            params={
-                "serviceKey": self.api_key,
-                "from": now.date().isoformat().replace("-", ""),
-                "to": now.replace(year=now.year + 1).date().isoformat().replace("-", ""),
-                "numOfRows": 1000,
-                "pageNo": 1,
-            },
+            f"{self.endpoint}/{operation}",
+            params={"serviceKey": self.api_key, **params},
         )
         try:
             root = ElementTree.fromstring(response.content)
         except ElementTree.ParseError as exc:
             raise ValueError("문화 API XML 응답을 해석할 수 없습니다") from exc
-
-        events: list[Event] = []
-        for item in root.findall(".//item"):
-            target = _text(item, "target")
-            tags = classify_grade_tags(f"{_text(item, 'title')} {target}")
-            if not tags:
-                continue
-            try:
-                region, district = normalize_region(_text(item, "area"))
-                start_date = _parse_compact_date(_text(item, "startDate"))
-                end_date = _parse_compact_date(_text(item, "endDate"))
-            except (ValueError, TypeError):
-                continue
-
-            price_text = _text(item, "price")
-            events.append(
-                Event(
-                    id=f"culture:{_text(item, 'seq')}",
-                    title=_text(item, "title"),
-                    summary=target,
-                    category=_text(item, "realmName") or "culture",
-                    region=region,
-                    district=district,
-                    venue=_text(item, "place"),
-                    address=_text(item, "area"),
-                    grade_tags=tags,
-                    event_start=datetime.combine(start_date, time.min, KST),
-                    event_end=datetime.combine(end_date, time(23, 59, 59), KST),
-                    price_type=_price_type(price_text),
-                    price_text=price_text,
-                    organizer=_text(item, "organizer"),
-                    source_name=self.name,
-                    source_url=_text(item, "url"),
-                    source_key=self.source_key,
-                    source_kind=SourceKind.PUBLIC_API,
-                    trust_status=TrustStatus.OFFICIAL,
-                    last_checked_at=now,
-                )
-            )
-        return events
+        code = root.findtext(".//resultCode")
+        if code is not None and code.strip() not in {"00", "0"}:
+            message = (root.findtext(".//resultMsg") or "").strip()
+            raise ValueError(f"문화 API 오류({code.strip()}): {message}")
+        auth_error = root.findtext(".//errMsg")
+        if auth_error:
+            raise ValueError(f"문화 API 인증 오류: {auth_error.strip()}")
+        return root
 
 
 def _text(item: ElementTree.Element, tag: str) -> str:
     value = item.findtext(tag)
     return "" if value is None else value.strip()
+
+
+def _clean(text: str) -> str:
+    # 응답이 &amp;lt; 처럼 이중 이스케이프돼 오는 항목이 있다.
+    return html.unescape(html.unescape(text)).strip()
 
 
 def _price_type(text: str) -> PriceType:

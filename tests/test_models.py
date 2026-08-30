@@ -6,8 +6,30 @@ from pydantic import ValidationError
 from capital_events.models import Event, TrustStatus
 
 
-def test_event_rejects_booking_after_event():
-    """Catches accepting an impossible reservation window after the event."""
+def test_event_allows_booking_open_after_event_start():
+    """상시 운영 프로그램은 접수가 서비스 개시일보다 늦게 열린다(서울 공공서비스예약 실데이터)."""
+    event = Event(
+        id="source:1",
+        title="과학 체험",
+        category="science",
+        region="서울",
+        district="용산구",
+        venue="박물관",
+        event_start=datetime.fromisoformat("2026-09-01T10:00:00+09:00"),
+        event_end=datetime.fromisoformat("2026-12-01T12:00:00+09:00"),
+        booking_open=datetime.fromisoformat("2026-09-02T09:00:00+09:00"),
+        booking_close=datetime.fromisoformat("2026-11-30T09:00:00+09:00"),
+        source_name="기관",
+        source_url="https://example.org/event/1",
+        source_key="source",
+        trust_status=TrustStatus.OFFICIAL,
+        last_checked_at=datetime.fromisoformat("2026-08-14T05:30:00+09:00"),
+    )
+    assert event.booking_open > event.event_start
+
+
+def test_event_rejects_booking_close_before_open():
+    """예약 마감이 시작보다 앞서는 건 여전히 불가능한 창이다."""
     with pytest.raises(ValidationError):
         Event(
             id="source:1",
@@ -18,7 +40,8 @@ def test_event_rejects_booking_after_event():
             venue="박물관",
             event_start=datetime.fromisoformat("2026-09-01T10:00:00+09:00"),
             event_end=datetime.fromisoformat("2026-09-01T12:00:00+09:00"),
-            booking_open=datetime.fromisoformat("2026-09-02T09:00:00+09:00"),
+            booking_open=datetime.fromisoformat("2026-08-20T09:00:00+09:00"),
+            booking_close=datetime.fromisoformat("2026-08-19T09:00:00+09:00"),
             source_name="기관",
             source_url="https://example.org/event/1",
             source_key="source",

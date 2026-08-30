@@ -44,3 +44,8 @@ def test_rejects_non_capital_region():
     with pytest.raises(ValueError, match="수도권"):
         normalize_region("부산광역시 해운대구")
 
+
+
+def test_normalize_title_drops_inferred_marker():
+    """(추측) 접두어가 중복 제거 키를 갈라놓는 걸 잡는다."""
+    assert normalize_title("(추측) 어린이 인형극") == normalize_title("어린이 인형극")

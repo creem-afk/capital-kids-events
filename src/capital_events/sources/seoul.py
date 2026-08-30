@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from zoneinfo import ZoneInfo
+
+from pydantic import ValidationError
 
 from ..models import BookingStatus, Event, PriceType, SourceKind, TrustStatus
 from ..normalize import classify_grade_tags
@@ -17,15 +20,20 @@ class SeoulReservationAdapter:
     def __init__(self, api_key: str, http_policy: HttpPolicy) -> None:
         if not api_key.strip():
             raise SourceUnavailable("서울시 Open API 키가 없습니다")
+        # openapi.seoul.go.kr는 8088 포트에서 https를 받지 않는다(실측: 연결 실패).
         self.endpoint = (
-            "https://openapi.seoul.go.kr:8088/"
+            "http://openapi.seoul.go.kr:8088/"
             f"{api_key}/json/ListPublicReservationCulture/1/1000/"
         )
         self.http_policy = http_policy
 
     async def collect(self, now: datetime) -> list[Event]:
         response = await self.http_policy.get(self.endpoint)
-        payload = response.json()
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            # 인증키가 틀리면 /json/ 경로여도 XML <RESULT>를 돌려준다.
+            raise ValueError(_auth_error_message(response.text)) from exc
         root = payload.get("ListPublicReservationCulture")
         if root is None:
             error = payload.get("RESULT", {})
@@ -40,41 +48,59 @@ class SeoulReservationAdapter:
             tags = classify_grade_tags(f"{row.get('SVCNM', '')} {target}")
             if not tags:
                 continue
-            event_start = _parse_seoul_datetime(str(row["SVCOPNBGNDT"]))
-            event_end = _parse_seoul_datetime(str(row["SVCOPNENDDT"]))
-            booking_open = _parse_seoul_datetime(str(row["RCPTBGNDT"]))
-            booking_close = _parse_seoul_datetime(str(row["RCPTENDDT"]))
-            price_text = str(row.get("PAYATNM", ""))
-            url = str(row["SVCURL"])
-            events.append(
-                Event(
-                    id=f"seoul:{row['SVCID']}",
-                    title=str(row["SVCNM"]),
-                    summary=str(row.get("DTLCONT", "")),
-                    category=str(row.get("MINCLASSNM", "culture")),
-                    region="서울",
-                    district=str(row.get("AREANM", "")),
-                    venue=str(row.get("PLACENM", "")),
-                    address=f"서울특별시 {row.get('AREANM', '')}",
-                    grade_tags=tags,
-                    event_start=event_start,
-                    event_end=event_end,
-                    booking_open=booking_open,
-                    booking_close=booking_close,
-                    booking_status=_booking_status(now, booking_open, booking_close),
-                    price_type=PriceType.FREE if "무료" in price_text else PriceType.PAID,
-                    price_text=price_text,
-                    organizer="서울특별시",
-                    source_name=self.name,
-                    source_url=url,
-                    booking_url=url,
-                    source_key=self.source_key,
-                    source_kind=SourceKind.PUBLIC_API,
-                    trust_status=TrustStatus.OFFICIAL,
-                    last_checked_at=now,
-                )
-            )
+            try:
+                events.append(self._build_event(row, target, tags, now))
+            except (KeyError, ValueError, ValidationError):
+                # 한 건이 깨졌다고 나머지 수백 건을 버리지 않는다.
+                continue
         return events
+
+    def _build_event(
+        self,
+        row: dict[str, object],
+        target: str,
+        tags: set[str],
+        now: datetime,
+    ) -> Event:
+        event_start = _parse_seoul_datetime(str(row["SVCOPNBGNDT"]))
+        event_end = _parse_seoul_datetime(str(row["SVCOPNENDDT"]))
+        booking_open = _parse_seoul_datetime(str(row["RCPTBGNDT"]))
+        booking_close = _parse_seoul_datetime(str(row["RCPTENDDT"]))
+        price_text = str(row.get("PAYATNM", ""))
+        url = str(row["SVCURL"])
+        return Event(
+            id=f"seoul:{row['SVCID']}",
+            title=str(row["SVCNM"]),
+            summary=str(row.get("DTLCONT", "")),
+            category=str(row.get("MINCLASSNM", "culture")),
+            region="서울",
+            district=str(row.get("AREANM", "")),
+            venue=str(row.get("PLACENM", "")),
+            address=f"서울특별시 {row.get('AREANM', '')}",
+            grade_tags=tags,
+            event_start=event_start,
+            event_end=event_end,
+            booking_open=booking_open,
+            booking_close=booking_close,
+            booking_status=_booking_status(now, booking_open, booking_close),
+            price_type=PriceType.FREE if "무료" in price_text else PriceType.PAID,
+            price_text=price_text,
+            organizer="서울특별시",
+            source_name=self.name,
+            source_url=url,
+            booking_url=url,
+            source_key=self.source_key,
+            source_kind=SourceKind.PUBLIC_API,
+            trust_status=TrustStatus.OFFICIAL,
+            last_checked_at=now,
+        )
+
+
+def _auth_error_message(body: str) -> str:
+    match = re.search(r"<MESSAGE>(?:<!\[CDATA\[)?(.*?)(?:\]\]>)?</MESSAGE>", body, re.DOTALL)
+    if match:
+        return match.group(1).strip()
+    return "서울시 API가 JSON이 아닌 응답을 반환했습니다"
 
 
 def _parse_seoul_datetime(value: str) -> datetime:

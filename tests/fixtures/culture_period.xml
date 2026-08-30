@@ -1,34 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- apis.data.go.kr/B553457/cultureinfo/period2 실응답에서 3건만 추린 것 -->
 <response>
+  <header><resultCode>00</resultCode><resultMsg>정상입니다.</resultMsg></header>
   <body>
+    <totalCount>3</totalCount>
+    <PageNo>1</PageNo>
+    <numOfrows>100</numOfrows>
     <items>
-      <item>
-        <seq>culture-42</seq>
-        <title>2026 가족 과학 탐험</title>
-        <realmName>교육</realmName>
-        <place>국립중앙박물관</place>
-        <area>서울특별시 용산구</area>
-        <startDate>20260901</startDate>
-        <endDate>20260901</endDate>
-        <target>초등학생을 포함한 가족</target>
-        <price>무료</price>
-        <url>https://example.org/culture/42</url>
-        <organizer>국립중앙박물관</organizer>
-      </item>
-      <item>
-        <seq>adult-1</seq>
-        <title>성인 미술 강좌</title>
-        <realmName>교육</realmName>
-        <place>문화센터</place>
-        <area>서울특별시 종로구</area>
-        <startDate>20260902</startDate>
-        <endDate>20260902</endDate>
-        <target>성인</target>
-        <price>10,000원</price>
-        <url>https://example.org/culture/adult</url>
-        <organizer>문화센터</organizer>
-      </item>
+      <item><serviceName>공연</serviceName><seq>372014</seq><title>제4회 면사랑 어린이 동요사랑 합창제</title><startDate>20260312</startDate><endDate>20261016</endDate><place>서울아트센터 도암 도암홀</place><realmName>행사/축제</realmName><area>서울</area><sigungu>종로구</sigungu><thumbnail>http://www.culture.go.kr/upload/ucms/oneCltInfo/2026/202603/1e4b49ce8cc74996894c117ac721b1e8.jpg</thumbnail><gpsX>126.96925546303501</gpsX><gpsY>37.6060468541929</gpsY></item>
+      <item><serviceName>공연</serviceName><seq>393376</seq><title>오백에 삼십</title><startDate>20151121</startDate><endDate>20261231</endDate><place>JTN아트홀</place><realmName>연극</realmName><area>서울</area><sigungu>종로구</sigungu><thumbnail>http://www.culture.go.kr/upload/ucms/oneCltInfo/2026/202608/a4629ff32ba140548694a7230176c392.jpg</thumbnail><gpsX>127.00393230387</gpsX><gpsY>37.5766441213197</gpsY></item>
+      <item><serviceName>전시</serviceName><seq>246265</seq><title>개방 수장고 개편</title><startDate>20201203</startDate><endDate>20261231</endDate><place>국립현대미술관 청주관</place><realmName>전시</realmName><area>충북</area><sigungu>청주시</sigungu><thumbnail>http://www.culture.go.kr/upload/rdf/23/05/show_202305231185612403.jpg</thumbnail><gpsX>127.48991744317918</gpsX><gpsY>36.65544975133425</gpsY></item>
     </items>
   </body>
 </response>
-
