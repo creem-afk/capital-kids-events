@@ -71,13 +71,18 @@ export interface EventFeed {
   events: PublicEvent[];
 }
 
+/** active는 open만이 아니라 upcoming도 포함한다. 이름이 "예약 가능"이면 오해한다. */
+export type BookingFilter = BookingStatus | "all" | "active" | "open_now";
+export type SortMode = "action" | "booking_open" | "booking_close" | "event_start";
+
 export interface EventFilters {
   region: Region | "all";
   district: string;
   grade: string;
   price: PriceType | "all";
   category: string;
-  booking: BookingStatus | "all" | "active";
+  booking: BookingFilter;
+  sort: SortMode;
   query: string;
 }
 
