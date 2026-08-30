@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 from pydantic import ValidationError
 
 from ..models import BookingStatus, Event, PriceType, SourceKind, TrustStatus
-from ..normalize import classify_grade_tags, region_from_district
+from ..normalize import classify_audience, resolve_region
 from .base import HttpPolicy, SourceUnavailable
 
 KST = ZoneInfo("Asia/Seoul")
@@ -28,18 +28,24 @@ class SeoulReservationAdapter:
         self._base = f"http://openapi.seoul.go.kr:8088/{api_key}/json/{SERVICE}"
         self.endpoint = f"{self._base}/1/{PAGE_SIZE}/"
         self.http_policy = http_policy
+        self.rejected: list[tuple[str, str]] = []
 
     async def collect(self, now: datetime) -> list[Event]:
         events: list[Event] = []
+        self.rejected: list[tuple[str, str]] = []
         for row in await self._fetch_rows():
+            source_id = str(row.get("SVCID", "?"))
             target = str(row.get("USETGTINFO", ""))
-            tags = classify_grade_tags(f"{row.get('SVCNM', '')} {target}")
-            if not tags:
+            decision = classify_audience(f"{row.get('SVCNM', '')} {target}")
+            if not decision.publishable:
+                # 조용히 버리면 왜 빠졌는지 알 수 없다. 사유를 남긴다.
+                self.rejected.append((source_id, decision.reasons[0] if decision.reasons else "대상 불명"))
                 continue
             try:
-                events.append(self._build_event(row, target, tags, now))
-            except (KeyError, ValueError, ValidationError):
+                events.append(self._build_event(row, target, set(decision.grade_tags), now))
+            except (KeyError, ValueError, ValidationError) as exc:
                 # 한 건이 깨졌다고 나머지 수백 건을 버리지 않는다.
+                self.rejected.append((source_id, f"{type(exc).__name__}"))
                 continue
         return events
 
@@ -85,8 +91,13 @@ class SeoulReservationAdapter:
         booking_close = _parse_seoul_datetime(str(row["RCPTENDDT"]))
         price_text = str(row.get("PAYATNM", ""))
         url = str(row["SVCURL"])
-        # AREANM에 과천시·상주시처럼 서울 밖 값이 온다. 수도권이 아니면 예외로 걸러진다.
-        region, district = region_from_district(str(row.get("AREANM", "")))
+        # AREANM에 과천시 같은 서울 밖 값이 오고(실측 16건), 아예 비어 있기도 하다(19건).
+        # 서울시 출처이므로 서울을 힌트로 주되, 확정할 수 없으면 서울로 단정하지 않는다.
+        region, district = resolve_region(
+            str(row.get("AREANM", "")),
+            region_hint="서울",
+            address=str(row.get("PLACENM", "")),
+        )
         return Event(
             id=f"seoul:{row['SVCID']}",
             title=str(row["SVCNM"]),
