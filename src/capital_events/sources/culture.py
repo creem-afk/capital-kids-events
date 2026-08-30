@@ -40,7 +40,7 @@ class CulturePortalAdapter:
         candidates = [
             item
             for item in await self._fetch_period(now)
-            if looks_family_friendly(f"{_text(item, 'title')} {_text(item, 'realmName')}")
+            if looks_family_friendly(_clean(_text(item, "title")), _text(item, "realmName"))
         ]
 
         events: list[Event] = []
