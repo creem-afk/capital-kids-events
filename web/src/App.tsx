@@ -10,23 +10,28 @@ import { DEFAULT_FILTERS, filterEvents } from "./filters";
 import type { EventFeed, EventFilters } from "./types";
 import "./styles.css";
 
-interface AppProps { initialFeed?: EventFeed; }
+interface AppProps {
+  initialFeed?: EventFeed;
+  /** 테스트에서 시각을 고정하기 위한 주입점. 실제 실행에서는 비워 둔다. */
+  now?: Date;
+}
 
 const formatter = new Intl.DateTimeFormat("ko-KR", {
   month: "long", day: "numeric", hour: "2-digit", minute: "2-digit"
 });
 const monthFormatter = new Intl.DateTimeFormat("ko-KR", { year: "numeric", month: "long" });
 
-export default function App({ initialFeed }: AppProps) {
+export default function App({ initialFeed, now: fixedNow }: AppProps) {
   const [feed, setFeed] = useState<EventFeed | null>(initialFeed ?? null);
   const [error, setError] = useState("");
   const [filters, setFilters] = useState<EventFilters>(DEFAULT_FILTERS);
   const [filterOpen, setFilterOpen] = useState(false);
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(() =>
     typeof window === "undefined" ? new Set() : loadFavoriteIds(window.localStorage)
   );
-  const now = useMemo(() => new Date(), []);
+  const now = useMemo(() => fixedNow ?? new Date(), [fixedNow]);
   const [month, setMonth] = useState(() => new Date(now.getFullYear(), now.getMonth(), 1));
 
   useEffect(() => {
@@ -45,12 +50,12 @@ export default function App({ initialFeed }: AppProps) {
     () => (feed ? filterEvents(feed.events, filters, now) : []),
     [feed, filters, now]
   );
-  const visibleEvents = useMemo(
-    () => selectedDay
+  const visibleEvents = useMemo(() => {
+    const byDay = selectedDay
       ? filteredEvents.filter((event) => event.event_start.slice(0, 10) <= selectedDay && selectedDay <= event.event_end.slice(0, 10))
-      : filteredEvents,
-    [filteredEvents, selectedDay]
-  );
+      : filteredEvents;
+    return favoritesOnly ? byDay.filter((event) => favoriteIds.has(event.id)) : byDay;
+  }, [filteredEvents, selectedDay, favoritesOnly, favoriteIds]);
   const districts = useMemo(() => {
     if (!feed) return [];
     return [...new Set(feed.events
@@ -103,6 +108,12 @@ export default function App({ initialFeed }: AppProps) {
         </div>
         <div className="toolbar-actions">
           {selectedDay && <button className="clear-button" type="button" onClick={() => setSelectedDay(null)}>날짜 해제</button>}
+          <button
+            className="favorites-toggle"
+            type="button"
+            aria-pressed={favoritesOnly}
+            onClick={() => setFavoritesOnly((only) => !only)}
+          >♥ 관심 {favoriteIds.size > 0 && `(${favoriteIds.size})`}</button>
           <button className="filter-button" type="button" aria-expanded={filterOpen} onClick={() => setFilterOpen((open) => !open)}>필터</button>
         </div>
       </section>

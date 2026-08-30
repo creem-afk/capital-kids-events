@@ -77,3 +77,24 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   .filter-panel { grid-template-columns: 1fr; }
   .event-facts { grid-template-columns: 1fr; }
 }
+
+.event-summary.clamped {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.summary-toggle {
+  margin: -8px 0 12px; padding: 0; border: 0; background: none;
+  color: #1f6f8b; font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.more-button {
+  width: 100%; margin: 4px 0 24px; padding: 14px;
+  border: 1px solid #cfe0e8; border-radius: 12px; background: #fff;
+  color: #1f6f8b; font-size: 15px; font-weight: 600; cursor: pointer;
+}
+.favorites-toggle {
+  border: 1px solid #cfe0e8; border-radius: 999px; background: #fff;
+  padding: 6px 12px; font-size: 14px; color: #527080; cursor: pointer;
+}
+.favorites-toggle[aria-pressed="true"] { background: #1f6f8b; border-color: #1f6f8b; color: #fff; }

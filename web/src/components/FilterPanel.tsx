@@ -54,7 +54,8 @@ export default function FilterPanel({ filters, onChange, districts }: FilterPane
       </label>
       <label>예약 상태
         <select value={filters.booking} onChange={(event) => onChange({ ...filters, booking: event.target.value as EventFilters["booking"] })}>
-          <option value="all">전체</option><option value="upcoming">예약 예정</option>
+          <option value="active">예약 가능</option><option value="all">전체(마감 포함)</option>
+          <option value="upcoming">예약 예정</option>
           <option value="open">예약 중</option><option value="closing_soon">마감 임박</option>
           <option value="closed">마감</option>
         </select>

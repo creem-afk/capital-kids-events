@@ -68,7 +68,7 @@ export interface EventFilters {
   grade: string;
   price: PriceType | "all";
   category: string;
-  booking: BookingStatus | "all";
+  booking: BookingStatus | "all" | "active";
   query: string;
 }
 

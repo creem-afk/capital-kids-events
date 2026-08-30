@@ -13,6 +13,15 @@ function dayKey(year: number, month: number, day: number): string {
   return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
+/** 이보다 오래 이어지면 특정 날짜의 행사가 아니라 상시·장기 프로그램으로 본다. */
+const LONG_RUN_DAYS = 14;
+
+function isLongRun(event: PublicEvent): boolean {
+  const start = new Date(event.event_start).getTime();
+  const end = new Date(event.event_end).getTime();
+  return end - start > LONG_RUN_DAYS * 24 * 60 * 60 * 1000;
+}
+
 export default function MonthCalendar({
   month,
   events,
@@ -29,14 +38,20 @@ export default function MonthCalendar({
     const day = index - firstWeekday + 1;
     const key = dayKey(year, monthIndex, day);
     const bookingCount = events.filter((event) => event.booking_open?.slice(0, 10) === key).length;
-    const eventCount = events.filter((event) => {
+    // 서울 공공서비스예약의 SVCOPNBGNDT/ENDDT는 개별 회차가 아니라 서비스 운영기간이다.
+    // 운영기간 전체를 행사일로 세면 하루에 100건 넘게 찍혀 "오늘 갈 수 있는 행사"를
+    // 구분할 수 없다. 장기 운영 프로그램은 날짜 숫자에서 빼고 따로 센다.
+    const spanning = events.filter((event) => {
       const start = event.event_start.slice(0, 10);
       const end = event.event_end.slice(0, 10);
       return start <= key && key <= end;
-    }).length;
+    });
+    const eventCount = spanning.filter((event) => !isLongRun(event)).length;
+    const runningCount = spanning.length - eventCount;
     const descriptions = [
       bookingCount ? `예약 시작 ${bookingCount}건` : "",
-      eventCount ? `행사 ${eventCount}건` : ""
+      eventCount ? `행사 ${eventCount}건` : "",
+      runningCount ? `운영 중 ${runningCount}건` : ""
     ].filter(Boolean);
     const label = `${monthIndex + 1}월 ${day}일${descriptions.length ? ` ${descriptions.join(", ")}` : ""}`;
 

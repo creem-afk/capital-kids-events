@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import type { PublicEvent } from "../types";
 
 interface EventCardProps {
@@ -34,6 +36,9 @@ export default function EventCard({ event, favorite, onFavorite }: EventCardProp
   const bookingUrl = safeHttpsUrl(event.booking_url);
   const sourceUrl = safeHttpsUrl(event.source_url);
   const grades = event.grade_tags.map((grade) => gradeLabels[grade] ?? grade).join(" · ");
+  const [expanded, setExpanded] = useState(false);
+  // 공공 API 원문은 길다. 접어두고 필요할 때만 펼친다.
+  const longSummary = event.summary.length > 90;
 
   return (
     <article className="event-card">
@@ -49,7 +54,12 @@ export default function EventCard({ event, favorite, onFavorite }: EventCardProp
       </div>
       <p className="event-location">{event.region} · {event.district} · {event.venue}</p>
       <h2>{event.title}</h2>
-      <p className="event-summary">{event.summary}</p>
+      <p className={`event-summary${longSummary && !expanded ? " clamped" : ""}`}>{event.summary}</p>
+      {longSummary && (
+        <button className="summary-toggle" type="button" aria-expanded={expanded} onClick={() => setExpanded((open) => !open)}>
+          {expanded ? "접기" : "더보기"}
+        </button>
+      )}
       <dl className="event-facts">
         <div><dt>대상</dt><dd>{grades || "공식 페이지 확인"}</dd></div>
         <div><dt>비용</dt><dd>{event.price_text || "공식 페이지 확인"}</dd></div>
