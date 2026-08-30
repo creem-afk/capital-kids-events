@@ -182,6 +182,13 @@ class RegionResolutionError(ValueError):
     """지역을 확정할 수 없어 공개하지 않는다."""
 
 
+REGION_DISTRICTS: dict[str, frozenset[str]] = {
+    "서울": _SEOUL_DISTRICTS,
+    "경기": _GYEONGGI_CITIES,
+    "인천": _INCHEON_DISTRICTS,
+}
+
+
 def region_from_district(name: str) -> tuple[str, str]:
     """이름만 주어졌을 때. 새 코드는 resolve_region을 쓴다."""
     return resolve_region(name)
@@ -201,15 +208,21 @@ def resolve_region(
     name = district.strip()
     hint = (region_hint or "").strip()
 
+    addressed = None
+    if address.strip():
+        try:
+            addressed = normalize_region(address)
+        except ValueError:
+            addressed = None
+
+    named: tuple[str, str] | None = None
     if hint and name:
         table = {"서울": _SEOUL_DISTRICTS, "경기": _GYEONGGI_CITIES, "인천": _INCHEON_DISTRICTS}
         if name in table.get(hint, frozenset()):
-            return hint, name
-        if hint == "인천" and name in _INCHEON_LEGACY:
-            # 개편 전 이름이라 새 구를 특정할 수 없다. 시도만 확정한다.
-            return "인천", ""
-
-    if name:
+            named = (hint, name)
+        elif hint == "인천" and name in _INCHEON_LEGACY:
+            named = ("인천", "")
+    if named is None and name:
         matches = [
             region
             for region, table in (
@@ -220,13 +233,18 @@ def resolve_region(
             if name in table
         ]
         if len(matches) == 1:
-            return matches[0], name
+            named = (matches[0], name)
 
-    if address.strip():
-        try:
-            return normalize_region(address)
-        except ValueError:
-            pass
+    if named and addressed:
+        if named[0] != addressed[0]:
+            raise RegionResolutionError("region_hint_conflicts_with_address")
+        if named[1] and addressed[1] and named[1] != addressed[1]:
+            raise RegionResolutionError("district_conflicts_with_address")
+        return addressed[0], addressed[1] or named[1]
+    if addressed:
+        return addressed
+    if named and named[1]:
+        return named
 
     raise RegionResolutionError(f"지역을 확정할 수 없습니다: district={district!r} address={address!r}")
 
@@ -246,32 +264,43 @@ def normalize_region(address: str) -> tuple[str, str]:
 
 
 # 제목에 이 낱말이 있으면 대상이 분명하다.
-_FAMILY_CORE = re.compile(r"어린이|아동|키즈|유아|가족|초등|인형극|동화|그림책|주니어")
-# '체험'은 신호가 약하다. 제외어가 없을 때만 인정한다.
-_FAMILY_WEAK = re.compile(r"체험")
-_NOT_FOR_CHILDREN = re.compile(r"시니어|어르신|노인|성인|중장년|청소년|대학생")
-# 분야명 자체가 대상을 말해주는 경우.
-_FAMILY_REALM = {"아동/가족"}
+CultureAudienceStrength = Literal["strong", "weak", "rejected"]
 
 
-def looks_family_friendly(title: str, realm: str = "") -> bool:
-    """관람대상 필드가 없는 출처를 제목·분야로 느슨하게 거른다.
+@dataclass(frozen=True)
+class CultureAudienceDecision:
+    strength: CultureAudienceStrength
+    reasons: tuple[str, ...]
 
-    문화포털 API(period2/detail2)에는 관람대상 항목이 아예 없다. 정확한 학년 판정은
-    불가능하므로 제목의 어린이·가족 낱말이나 분야명으로만 고른다.
+    @property
+    def publishable(self) -> bool:
+        # 정확도를 수집량보다 우선한다. weak는 자동 공개하지 않는다.
+        return self.strength == "strong"
 
-    **분야명(realm)에 일반 낱말을 매칭하면 안 된다.** 문화포털의 분야 하나가
-    "교육/체험"이라, 제목과 분야를 이어붙여 '체험'을 찾으면 그 분야 전체가 통과한다.
-    실제로 그렇게 걸린 82건 중 59건이 성인 인문학 강좌·요가·단원 모집이었다.
+
+_CULTURE_STRONG = re.compile(r"초등|초등생|초교생|어린이(?!집)|아동|키즈|가족|인형극|동화|그림책|주니어")
+_CULTURE_WEAK = re.compile(r"체험|교육|워크숍")
+_CULTURE_STRONG_REALM = {"아동/가족"}
+
+
+def classify_culture_audience(title: str, realm_name: str = "") -> CultureAudienceDecision:
+    """문화포털에는 관람대상 필드가 없어 제목·분야로만 판단한다.
+
+    분야명에 일반 낱말을 매칭하면 안 된다. 분야 하나가 "교육/체험"이라
+    그 분야 전체가 통과한다.
     """
-    compact = re.sub(r"\s+", "", title)
-    if _FAMILY_CORE.search(compact):
-        return True
-    if realm.strip() in _FAMILY_REALM:
-        return True
-    if _NOT_FOR_CHILDREN.search(compact):
-        return False
-    return bool(_FAMILY_WEAK.search(compact))
+    text = title.strip()
+    if _ADULT_ONLY.search(text):
+        return CultureAudienceDecision("rejected", ("adult_or_staff_only",))
+    if _PRESCHOOL_ONLY.search(text) and not _EXPLICIT_ELEMENTARY.search(text):
+        return CultureAudienceDecision("rejected", ("preschool_without_elementary_signal",))
+    if realm_name.strip() in _CULTURE_STRONG_REALM:
+        return CultureAudienceDecision("strong", ("child_family_realm",))
+    if _CULTURE_STRONG.search(text):
+        return CultureAudienceDecision("strong", ("strong_family_or_child_signal",))
+    if _CULTURE_WEAK.search(text):
+        return CultureAudienceDecision("weak", ("generic_experience_signal",))
+    return CultureAudienceDecision("rejected", ("no_audience_signal",))
 
 
 def region_from_parts(area: str, sigungu: str) -> tuple[str, str]:

@@ -3,8 +3,8 @@ import pytest
 from capital_events.normalize import (
     RegionResolutionError,
     classify_audience,
+    classify_culture_audience,
     classify_grade_tags,
-    looks_family_friendly,
     normalize_region,
     normalize_title,
     region_from_district,
@@ -58,38 +58,47 @@ def test_normalize_title_drops_inferred_marker():
     assert normalize_title("(추측) 어린이 인형극") == normalize_title("어린이 인형극")
 
 
-def test_family_filter_ignores_realm_keywords():
-    """분야명 '교육/체험' 때문에 그 분야 전체가 통과하던 걸 잡는다."""
-    assert not looks_family_friendly("쿠바 살사 워크숍", "교육/체험")
-    assert not looks_family_friendly("성인을 위한 밀도있는 과학교실", "교육/체험")
-    assert not looks_family_friendly("생애주기 프로그램(중장년) 어른을 위한 말 공부", "교육/체험")
+@pytest.mark.parametrize(
+    "title",
+    ["쿠바 살사 워크숍", "성인을 위한 밀도있는 과학교실", "생애주기 프로그램(중장년) 어른을 위한 말 공부"],
+)
+def test_culture_realm_keywords_do_not_publish(title):
+    """분야명이 "교육/체험"이라 분야 전체가 통과하던 걸 잡는다."""
+    assert not classify_culture_audience(title, "교육/체험").publishable
 
 
-def test_family_filter_keeps_explicit_signals():
-    """제목에 대상이 분명한 건과 아동/가족 분야는 통과한다."""
-    assert looks_family_friendly("키즈 마티네 콘서트", "음악/콘서트")
-    assert looks_family_friendly("[초등 학급단체] 코드명 괴도", "교육/체험")
-    assert looks_family_friendly("연희 도깨비", "아동/가족")
+@pytest.mark.parametrize(
+    ("title", "realm"),
+    [("키즈 마티네 콘서트", "음악/콘서트"), ("[초등 학급단체] 코드명 괴도", "교육/체험"), ("연희 도깨비", "아동/가족")],
+)
+def test_culture_strong_signals_publish(title, realm):
+    decision = classify_culture_audience(title, realm)
+    assert decision.strength == "strong"
+    assert decision.publishable
 
 
-def test_family_filter_accepts_weak_experience_signal():
-    """대상이 안 적힌 체험교육은 느슨하게 통과시킨다(오탐 감수)."""
-    assert looks_family_friendly("국립기상박물관 9월 체험교육 프로그램", "교육/체험")
+def test_culture_weak_signal_is_not_auto_published():
+    """'체험'만 있는 건은 대상 근거가 약하다. 정확도를 수집량보다 우선한다."""
+    decision = classify_culture_audience("국립기상박물관 9월 체험교육 프로그램", "교육/체험")
+    assert decision.strength == "weak"
+    assert not decision.publishable
 
 
-def test_grade_tags_reject_secondary_school_ranges():
-    """'중고등 1~3학년'이 초등 저학년으로 분류되던 걸 잡는다."""
-    assert classify_grade_tags("[송파책박물관][중고등 1~3학년 학급]") == set()
-    assert classify_grade_tags("중학교 1~3학년") == set()
-    assert classify_grade_tags("고등 1~3학년") == set()
+def test_region_conflict_between_hint_and_address_fails():
+    """개편 전 인천 중구를 서울 중구로 읽으면 안 된다."""
+    with pytest.raises(RegionResolutionError):
+        resolve_region("중구", address="인천광역시 중구 신포로")
 
 
-def test_grade_tags_keep_elementary_ranges():
-    """초등이 함께 적히면 학년 범위를 그대로 읽는다."""
-    assert classify_grade_tags("초등 1~3학년") == {"lower_elementary"}
-    assert classify_grade_tags("초등 4~6학년") == {"upper_elementary"}
-    assert classify_grade_tags("초등 1~6학년") == {"all_elementary"}
-    assert classify_grade_tags("초등·중등 1~3학년") == {"lower_elementary"}
+def test_region_from_address_when_district_blank():
+    assert resolve_region("", region_hint="인천", address="인천광역시 제물포구 신포로 1") == (
+        "인천",
+        "제물포구",
+    )
+
+
+def test_same_name_district_with_explicit_hint():
+    assert resolve_region("중구", region_hint="서울") == ("서울", "중구")
 
 
 def test_region_from_district_maps_outside_seoul():
@@ -154,9 +163,10 @@ def test_incheon_2026_districts(district):
 
 
 @pytest.mark.parametrize("legacy", ["중구", "동구", "서구"])
-def test_incheon_legacy_names_do_not_pin_a_district(legacy):
-    """개편 전 이름으로는 새 구를 특정할 수 없다. 시도만 확정하고 구는 비운다."""
-    assert resolve_region(legacy, region_hint="인천") == ("인천", "")
+def test_incheon_legacy_names_are_rejected(legacy):
+    """개편 전 이름으로는 새 구를 특정할 수 없다. 구가 빈 채로 공개하지 않는다."""
+    with pytest.raises(RegionResolutionError):
+        resolve_region(legacy, region_hint="인천")
 
 
 def test_resolve_region_never_guesses_seoul():

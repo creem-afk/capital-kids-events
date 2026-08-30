@@ -7,7 +7,7 @@ from xml.etree import ElementTree
 from zoneinfo import ZoneInfo
 
 from ..models import Event, PriceType, ScheduleKind, SourceKind, TrustStatus
-from ..normalize import looks_family_friendly, region_from_parts
+from ..normalize import classify_culture_audience, region_from_parts
 from .base import HttpPolicy, SourceUnavailable
 
 KST = ZoneInfo("Asia/Seoul")
@@ -36,13 +36,20 @@ class CulturePortalAdapter:
             raise SourceUnavailable("문화포털 API 키가 없습니다")
         self.api_key = api_key
         self.http_policy = http_policy
+        self.rejected: list[tuple[str, str]] = []
 
     async def collect(self, now: datetime) -> list[Event]:
-        candidates = [
-            item
-            for item in await self._fetch_period(now)
-            if looks_family_friendly(_clean(_text(item, "title")), _text(item, "realmName"))
-        ]
+        self.rejected: list[tuple[str, str]] = []
+        candidates = []
+        for item in await self._fetch_period(now):
+            decision = classify_culture_audience(
+                _clean(_text(item, "title")), _text(item, "realmName")
+            )
+            if decision.publishable:
+                candidates.append(item)
+            else:
+                # weak(체험·교육 같은 일반 낱말만 있는 건)는 자동 공개하지 않는다.
+                self.rejected.append((_text(item, "seq"), decision.strength))
 
         events: list[Event] = []
         for item in candidates[:MAX_DETAIL_CALLS]:

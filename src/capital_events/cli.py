@@ -42,7 +42,7 @@ class DemoAdapter:
             ("history", "어린이 역사 탐험", "서울", "용산구", "어린이박물관", "upper_elementary", False),
             ("nature", "숲속 생태 관찰", "경기", "과천시", "생태공원", "all_elementary", True),
             ("art", "가족 도자기 공방", "경기", "용인시", "경기도박물관", "family", False),
-            ("festival", "바다 과학 축제", "인천", "중구", "인천과학관", "all_elementary", True),
+            ("festival", "바다 과학 축제", "인천", "제물포구", "인천과학관", "all_elementary", True),
             ("sports", "주말 가족 스포츠", "인천", "부평구", "캠프마켓", "family", True),
         )
         events: list[Event] = []

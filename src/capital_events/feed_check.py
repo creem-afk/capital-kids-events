@@ -10,51 +10,91 @@ import sys
 from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
-from .models import ScheduleKind
+from pydantic import ValidationError
+
+from .models import Event
+from .normalize import REGION_DISTRICTS
 
 KST = ZoneInfo("Asia/Seoul")
-REGIONS = {"서울", "경기", "인천"}
 MAX_FEED_AGE = timedelta(hours=36)
+MAX_FUTURE_SKEW = timedelta(minutes=10)
+REQUIRED_SOURCES = {"culture-portal", "seoul-reservation"}
 
 
 def check_feed(path: Path, *, now: datetime | None = None, allow_demo: bool = False) -> list[str]:
-    """계약 위반 목록을 돌려준다. 비어 있으면 통과다."""
+    """계약 위반 목록을 돌려준다. 비어 있으면 통과다.
+
+    각 행을 Event 모델로 다시 검증한다. 필드 존재만 보면 grade_tags에 정의되지 않은
+    값이 들어가도 통과해 버린다.
+    """
     now = now or datetime.now(KST)
     problems: list[str] = []
     payload = json.loads(path.read_text(encoding="utf-8"))
-    events = payload.get("events", [])
+    raw_events = payload.get("events", [])
 
-    if payload.get("event_count") != len(events):
-        problems.append(f"event_count({payload.get('event_count')}) != 실제 {len(events)}건")
+    if payload.get("event_count") != len(raw_events):
+        problems.append(f"event_count_mismatch:{payload.get('event_count')}!={len(raw_events)}")
 
     generated = payload.get("generated_at")
     try:
-        age = now - datetime.fromisoformat(str(generated))
-        if age > MAX_FEED_AGE:
-            problems.append(f"피드가 오래됐습니다: {generated}")
+        generated_at = datetime.fromisoformat(str(generated))
+        if generated_at > now + MAX_FUTURE_SKEW:
+            problems.append("generated_at_is_in_future")
+        elif now - generated_at > MAX_FEED_AGE:
+            problems.append("feed_is_stale")
     except (TypeError, ValueError):
-        problems.append(f"generated_at을 읽을 수 없습니다: {generated!r}")
+        problems.append(f"generated_at_unreadable:{generated!r}")
 
-    for row in payload.get("source_health", []):
-        if "last_error" in row:
-            problems.append("공개 피드에 last_error가 들어 있습니다(키 유출 경로)")
-            break
+    duplicates = [
+        event_id
+        for event_id, count in Counter(row.get("id") for row in raw_events).items()
+        if event_id and count > 1
+    ]
+    if duplicates:
+        problems.append(f"duplicate_event_ids:{duplicates[:10]}")
 
-    kinds = {kind.value for kind in ScheduleKind}
-    for event in events:
-        name = str(event.get("id", "?"))
-        if not allow_demo and str(event.get("source_key", "")).startswith("demo"):
-            problems.append(f"운영 피드에 데모 데이터가 있습니다: {name}")
-        if event.get("region") not in REGIONS:
-            problems.append(f"수도권이 아닌 지역: {name} -> {event.get('region')!r}")
-        if event.get("schedule_kind") not in kinds:
-            problems.append(f"알 수 없는 일정 종류: {name} -> {event.get('schedule_kind')!r}")
+    for index, row in enumerate(raw_events):
+        try:
+            event = Event.model_validate(row)
+        except ValidationError as exc:
+            problems.append(f"invalid_event:{index}:{exc.error_count()}건")
+            continue
+
+        if not allow_demo and str(event.source_key).startswith("demo"):
+            problems.append(f"demo_data_in_production:{event.id}")
+        if event.district not in REGION_DISTRICTS.get(event.region, frozenset()):
+            problems.append(f"region_district_mismatch:{event.id}:{event.region}/{event.district}")
+        if event.schedule_kind == "recurring" and not event.sessions:
+            problems.append(f"recurring_without_sessions:{event.id}")
+        if event.last_checked_at > now + MAX_FUTURE_SKEW:
+            problems.append(f"last_checked_in_future:{event.id}")
+
         for field in ("source_url", "booking_url"):
-            value = event.get(field) or ""
-            if "&amp;" in value:
-                problems.append(f"링크가 이스케이프된 채입니다: {name} {field}")
+            value = getattr(event, field, None)
+            if not value:
+                continue
+            parsed = urlsplit(str(value))
+            if parsed.scheme != "https":
+                problems.append(f"non_https_url:{event.id}:{field}")
+            if parsed.username or parsed.password:
+                problems.append(f"url_contains_credentials:{event.id}:{field}")
+            if "&amp;" in str(value):
+                problems.append(f"escaped_url:{event.id}:{field}")
+
+    health = payload.get("source_health", [])
+    rows = health.values() if isinstance(health, dict) else health
+    present = {str(row.get("source_key")) for row in rows}
+    if not allow_demo:
+        for missing in sorted(REQUIRED_SOURCES - present):
+            problems.append(f"missing_source_health:{missing}")
+    for row in rows:
+        if "last_error" in row:
+            problems.append(f"public_last_error_present:{row.get('source_key')}")
+        if not allow_demo and int(row.get("last_item_count") or 0) <= 0:
+            problems.append(f"source_has_no_items:{row.get('source_key')}")
 
     return problems
 

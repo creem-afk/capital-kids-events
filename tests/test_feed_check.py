@@ -18,13 +18,22 @@ def _write(tmp_path, payload):
 
 
 def _event(**overrides):
+    """Event 모델을 통과하는 최소 행. feed_check가 모델로 다시 검증하기 때문이다."""
     event = {
         "id": "seoul:1",
-        "source_key": "seoul-reservation",
+        "title": "과학 체험",
         "region": "서울",
+        "district": "종로구",
+        "grade_tags": ["family"],
+        "event_start": "2026-09-01T10:00:00+09:00",
+        "event_end": "2026-09-01T12:00:00+09:00",
         "schedule_kind": "single",
+        "source_name": "서울시 공공서비스예약",
         "source_url": "https://example.org/a?x=1&y=2",
         "booking_url": None,
+        "source_key": "seoul-reservation",
+        "trust_status": "official",
+        "last_checked_at": "2026-08-30T11:00:00+09:00",
     }
     event.update(overrides)
     return event
@@ -34,7 +43,10 @@ def _feed(events, **overrides):
     payload = {
         "generated_at": "2026-08-30T11:00:00+09:00",
         "event_count": len(events),
-        "source_health": [{"source_key": "seoul-reservation", "consecutive_failures": 0}],
+        "source_health": [
+            {"source_key": "seoul-reservation", "consecutive_failures": 0, "last_item_count": 1},
+            {"source_key": "culture-portal", "consecutive_failures": 0, "last_item_count": 1},
+        ],
         "events": events,
     }
     payload.update(overrides)
@@ -47,7 +59,7 @@ def test_valid_feed_passes(tmp_path):
 
 def test_detects_count_mismatch(tmp_path):
     path = _write(tmp_path, _feed([_event()], event_count=99))
-    assert any("event_count" in p for p in check_feed(path, now=NOW))
+    assert any("event_count_mismatch" in p for p in check_feed(path, now=NOW))
 
 
 def test_detects_last_error_leak(tmp_path):
@@ -59,16 +71,16 @@ def test_detects_last_error_leak(tmp_path):
 
 def test_detects_demo_data_in_production(tmp_path):
     path = _write(tmp_path, _feed([_event(source_key="demo")]))
-    assert any("데모" in p for p in check_feed(path, now=NOW))
+    assert any("demo_data_in_production" in p for p in check_feed(path, now=NOW))
     assert check_feed(path, now=NOW, allow_demo=True) == []
 
 
 @pytest.mark.parametrize(
     ("field", "value", "needle"),
     [
-        ("region", "부산", "수도권"),
-        ("schedule_kind", "dated", "일정 종류"),
-        ("source_url", "https://a.kr/x?a=1&amp;b=2", "이스케이프"),
+        ("region", "부산", "invalid_event"),
+        ("schedule_kind", "weekly", "invalid_event"),
+        ("source_url", "https://a.kr/x?a=1&amp;b=2", "escaped_url"),
     ],
 )
 def test_detects_bad_event_fields(tmp_path, field, value, needle):
@@ -78,4 +90,42 @@ def test_detects_bad_event_fields(tmp_path, field, value, needle):
 
 def test_detects_stale_feed(tmp_path):
     path = _write(tmp_path, _feed([_event()], generated_at="2026-08-01T00:00:00+09:00"))
-    assert any("오래" in p for p in check_feed(path, now=NOW))
+    assert any("feed_is_stale" in p for p in check_feed(path, now=NOW))
+
+
+@pytest.mark.parametrize(
+    ("name", "mutate", "needle"),
+    [
+        ("중복 ID", lambda d: d["events"].append(dict(d["events"][0])), "duplicate_event_ids"),
+        ("잘못된 태그", lambda d: d["events"][0].update(grade_tags=["banana"]), "invalid_event"),
+        ("HTTP URL", lambda d: d["events"][0].update(source_url="http://a.kr/x"), "non_https_url"),
+        (
+            "지역 모순",
+            lambda d: d["events"][0].update(region="인천", district="강남구"),
+            "region_district_mismatch",
+        ),
+        ("공란 district", lambda d: d["events"][0].update(district=""), "region_district_mismatch"),
+        (
+            "미래 생성시각",
+            lambda d: d.update(generated_at="2099-01-01T00:00:00+09:00"),
+            "generated_at_is_in_future",
+        ),
+        (
+            "회차 없는 recurring",
+            lambda d: d["events"][0].update(schedule_kind="recurring", sessions=[]),
+            "recurring_without_sessions",
+        ),
+        (
+            "필수 출처 누락",
+            lambda d: d["source_health"].pop(),
+            "missing_source_health",
+        ),
+    ],
+)
+def test_detects_tampered_feed(tmp_path, name, mutate, needle):
+    """계약 위반이 조용히 게시되는 걸 막는 마지막 관문."""
+    payload = _feed([_event()])
+    payload["event_count"] = 1
+    mutate(payload)
+    payload["event_count"] = len(payload["events"])
+    assert any(needle in problem for problem in check_feed(_write(tmp_path, payload), now=NOW))
