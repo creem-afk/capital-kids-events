@@ -108,6 +108,54 @@ class EventRepository:
                 )
         return len(rows)
 
+    def sanitize_stored_errors(self) -> None:
+        """예전 코드가 저장해 둔 오류 원문을 지운다. 요청 URL이 들어 있을 수 있다."""
+        with self.connection:
+            self.connection.execute(
+                "UPDATE source_health SET last_error = '' WHERE last_error IS NOT NULL"
+            )
+            self.connection.execute(
+                "UPDATE source_runs SET error = '' WHERE error IS NOT NULL"
+            )
+
+    def prune_missing_events(self, source_key: str, keep_ids: Iterable[str]) -> int:
+        """이번 수집에 없던 그 출처의 과거 행사를 지운다.
+
+        upsert만 하면 출처에서 내려간 행사가 영원히 남는다(실측: 서울 API가 357건을
+        주는데 DB에는 375건). 사용자가 이미 취소된 행사를 보고 신청하러 가게 된다.
+
+        **수집에 성공한 출처에만 호출해야 한다.** 실패해서 0건을 받은 걸로 지우면
+        출처가 잠깐 죽을 때마다 데이터가 통째로 사라진다.
+        """
+        with self.connection:
+            self.connection.execute(
+                "CREATE TEMP TABLE IF NOT EXISTS keep_ids(id TEXT PRIMARY KEY)"
+            )
+            self.connection.execute("DELETE FROM keep_ids")
+            self.connection.executemany(
+                "INSERT OR IGNORE INTO keep_ids(id) VALUES (?)",
+                [(event_id,) for event_id in keep_ids],
+            )
+            self.connection.execute(
+                """
+                DELETE FROM event_sources
+                WHERE source_key = ?
+                  AND event_id NOT IN (SELECT id FROM keep_ids)
+                """,
+                (source_key,),
+            )
+            cursor = self.connection.execute(
+                """
+                DELETE FROM events
+                WHERE source_key = ?
+                  AND id NOT IN (SELECT id FROM keep_ids)
+                """,
+                (source_key,),
+            )
+            removed = cursor.rowcount
+            self.connection.execute("DELETE FROM keep_ids")
+        return removed
+
     def record_source_failure(
         self,
         source_key: str,

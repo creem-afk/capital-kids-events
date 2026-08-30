@@ -130,15 +130,14 @@ class CulturePortalAdapter:
         )
         try:
             root = ElementTree.fromstring(response.content)
-        except ElementTree.ParseError as exc:
-            raise ValueError("문화 API XML 응답을 해석할 수 없습니다") from exc
+        except ElementTree.ParseError:
+            raise SourceUnavailable("culture_invalid_response") from None
         code = root.findtext(".//resultCode")
         if code is not None and code.strip() not in {"00", "0"}:
-            message = (root.findtext(".//resultMsg") or "").strip()
-            raise ValueError(f"문화 API 오류({code.strip()}): {message}")
+            raise SourceUnavailable(f"culture_api_error:{code.strip().lower()}") from None
         auth_error = root.findtext(".//errMsg")
         if auth_error:
-            raise ValueError(f"문화 API 인증 오류: {auth_error.strip()}")
+            raise SourceUnavailable("culture_auth_error") from None
         return root
 
 

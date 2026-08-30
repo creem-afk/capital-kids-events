@@ -3,7 +3,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from capital_events.sources.base import HttpPolicy
+from capital_events.sources.base import HttpPolicy, SourceUnavailable
 from capital_events.sources.culture import CulturePortalAdapter, _validated_external_url
 
 FIXTURES = Path(__file__).parents[1] / "fixtures"
@@ -52,7 +52,7 @@ async def test_culture_adapter_rejects_malformed_xml(respx_mock, now):
     respx_mock.get(f"{adapter.endpoint}/period2").mock(
         return_value=httpx.Response(200, text="<broken>")
     )
-    with pytest.raises(ValueError, match="XML"):
+    with pytest.raises(SourceUnavailable, match="culture_invalid_response"):
         await adapter.collect(now)
 
 
@@ -70,7 +70,7 @@ async def test_culture_adapter_reports_auth_failure(respx_mock, now):
             ),
         )
     )
-    with pytest.raises(ValueError, match="인증 오류"):
+    with pytest.raises(SourceUnavailable, match="culture_auth_error"):
         await adapter.collect(now)
 
 

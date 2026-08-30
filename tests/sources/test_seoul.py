@@ -4,7 +4,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from capital_events.sources.base import HttpPolicy
+from capital_events.sources.base import HttpPolicy, SourceUnavailable
 from capital_events.sources.seoul import SeoulReservationAdapter, _clean_summary
 
 FIXTURES = Path(__file__).parents[1] / "fixtures"
@@ -35,7 +35,7 @@ async def test_seoul_adapter_rejects_api_error(respx_mock, now):
             json={"RESULT": {"CODE": "ERROR-301", "MESSAGE": "인증키 오류"}},
         )
     )
-    with pytest.raises(ValueError, match="인증키 오류"):
+    with pytest.raises(SourceUnavailable, match="seoul_"):
         await adapter.collect(now)
 
 

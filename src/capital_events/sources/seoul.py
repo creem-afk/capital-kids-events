@@ -66,46 +66,55 @@ class SeoulReservationAdapter:
         total = first.get("list_total_count")
         if not isinstance(total, int) or total < 0:
             raise ValueError(f"list_total_count가 올바르지 않습니다: {total!r}")
+        if total == 0:
+            return []
 
         rows: list[dict[str, object]] = []
         seen: set[str] = set()
         pages = max(1, ceil(total / PAGE_SIZE))
         for page in range(1, pages + 1):
-            root = first if page == 1 else await self._get(
-                f"{self._base}/{(page - 1) * PAGE_SIZE + 1}/{page * PAGE_SIZE}/"
-            )
+            start = (page - 1) * PAGE_SIZE + 1
+            end = min(start + PAGE_SIZE - 1, total)
+            root = first if page == 1 else await self._get(f"{self._base}/{start}/{end}/")
+
+            # 수집 도중 총건수가 바뀌면 어느 페이지가 유효한지 알 수 없다.
+            if root.get("list_total_count") != total:
+                raise SourceUnavailable("seoul_total_count_changed")
+
             batch = root.get("row", [])
             if not isinstance(batch, list):
                 raise ValueError("서울시 API 응답의 row가 목록이 아닙니다")  # noqa: TRY004
-            if not batch:
-                raise SourceUnavailable(f"{page}페이지가 비어 있습니다(총 {total}건 기준)")
+            if len(batch) != end - start + 1:
+                raise SourceUnavailable("seoul_page_size_mismatch")
+
             for item in batch:
                 if not isinstance(item, dict):
                     raise ValueError("서울시 API 응답의 행이 객체가 아닙니다")  # noqa: TRY004
-                key = str(item.get("SVCID", ""))
-                if key and key in seen:
-                    raise SourceUnavailable(f"{page}페이지에서 같은 SVCID가 반복됩니다")
+                key = str(item.get("SVCID", "")).strip()
+                if not key:
+                    raise SourceUnavailable("seoul_missing_source_id")
+                if key in seen:
+                    raise SourceUnavailable("seoul_duplicate_source_id")
                 seen.add(key)
                 rows.append(item)
 
-        if len(rows) < total:
-            raise SourceUnavailable(f"{total}건 중 {len(rows)}건만 받았습니다")
+        if len(rows) != total:
+            raise SourceUnavailable("seoul_total_count_mismatch")
         return rows
 
     async def _get(self, url: str) -> dict[str, object]:
         response = await self.http_policy.get(url)
         try:
             payload = response.json()
-        except ValueError as exc:
+        except ValueError:
             # 인증키가 틀리면 /json/ 경로여도 XML <RESULT>를 돌려준다.
-            raise ValueError(_auth_error_message(response.text)) from exc
+            raise SourceUnavailable("seoul_auth_or_format_error") from None
         root = payload.get(SERVICE)
         if root is None:
-            error = payload.get("RESULT", {})
-            raise ValueError(error.get("MESSAGE", "서울시 API 응답 형식이 변경되었습니다"))
+            raise SourceUnavailable("seoul_unexpected_response") from None
         result = root.get("RESULT", {})
         if result.get("CODE") not in {None, "INFO-000"}:
-            raise ValueError(result.get("MESSAGE", "서울시 API 오류"))
+            raise SourceUnavailable(f"seoul_api_error:{str(result.get('CODE', '')).lower()}") from None
         return root
 
     def _build_event(

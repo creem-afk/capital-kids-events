@@ -40,13 +40,16 @@ class PipelineSettings:
         )
 
 
-_URL_LIKE = re.compile(r"\S*://\S*")
+# DB·캐시에는 코드형 식별자만 남긴다. 출처 응답이 요청 URL(=인증키)을 되돌려줄 수 있고,
+# httpx 예외 원문에는 전체 URL이 들어 있다.
+_SAFE_ERROR_CODE = re.compile(r"^[a-z0-9_:.-]{1,80}$")
 
 
 def _safe_error(exc: Exception) -> str:
-    """DB에 남길 오류 문자열. 출처 응답이 요청 URL(=키)을 되돌려줄 수 있다."""
-    message = _URL_LIKE.sub("<주소 생략>", str(exc)).strip()
-    return f"{type(exc).__name__}: {message}"[:200] if message else type(exc).__name__
+    message = str(exc).strip().lower()
+    if _SAFE_ERROR_CODE.fullmatch(message):
+        return message
+    return type(exc).__name__
 
 
 def _path_from_env(name: str, root: Path, default: Path) -> Path:
@@ -83,8 +86,10 @@ async def run_pipeline(
 
     results = await asyncio.gather(*(collect_one(adapter) for adapter in adapters))
     repository = EventRepository(settings.db_path)
+    repository.sanitize_stored_errors()
     errors: list[str] = []
     successful_events: list[Event] = []
+    succeeded_keys: set[str] = set()
     succeeded = 0
     failed = 0
     try:
@@ -102,6 +107,7 @@ async def run_pipeline(
             )
             if success:
                 succeeded += 1
+                succeeded_keys.add(adapter.source_key)
                 successful_events.extend(events)
             else:
                 failed += 1
@@ -112,6 +118,12 @@ async def run_pipeline(
             groups[dedupe_key(event)].append(event)
         merged_events = [merge_events(events) for events in groups.values()]
         repository.upsert_events(merged_events)
+        # 수집에 성공한 출처만 정리한다. 실패한 출처의 기존 데이터는 그대로 둔다.
+        for source_key in succeeded_keys:
+            repository.prune_missing_events(
+                source_key,
+                [event.id for event in merged_events if event.source_key == source_key],
+            )
         export_public_feed(repository, settings.output_path, now)
     finally:
         repository.close()

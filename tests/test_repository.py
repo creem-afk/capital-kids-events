@@ -53,3 +53,29 @@ def test_upsert_updates_changed_event(repository, valid_event, now):
     visible = repository.visible_events(now)
     assert visible[0].price_text == "3,000원"
 
+
+
+def test_prune_removes_events_missing_from_a_successful_source(repository, valid_event):
+    """출처에서 내려간 행사가 영원히 남던 문제(실측: API 357건인데 DB 375건)."""
+    stale = valid_event.model_copy(update={"id": "seoul:gone"})
+    kept = valid_event.model_copy(update={"id": "seoul:kept"})
+    repository.upsert_events([stale, kept])
+
+    removed = repository.prune_missing_events(valid_event.source_key, ["seoul:kept"])
+
+    assert removed == 1
+    remaining = {event.id for event in repository.visible_events(valid_event.last_checked_at)}
+    assert "seoul:gone" not in remaining
+    assert "seoul:kept" in remaining
+
+
+def test_prune_leaves_other_sources_untouched(repository, valid_event):
+    """한 출처를 정리하다 다른 출처 데이터를 지우면 안 된다."""
+    seoul = valid_event.model_copy(update={"id": "seoul:1"})
+    culture = valid_event.model_copy(update={"id": "culture:1", "source_key": "culture-portal"})
+    repository.upsert_events([seoul, culture])
+
+    repository.prune_missing_events(valid_event.source_key, [])
+
+    remaining = {event.id for event in repository.visible_events(valid_event.last_checked_at)}
+    assert remaining == {"culture:1"}

@@ -5,7 +5,7 @@ import httpx
 import pytest
 
 from capital_events.export import UnsafeExportDrop, export_public_feed
-from capital_events.pipeline import PipelineSettings, run_pipeline
+from capital_events.pipeline import PipelineSettings, _safe_error, run_pipeline
 from capital_events.sources.base import HttpPolicy, SourceUnavailable, _safe_url
 from capital_events.sources.seoul import SeoulReservationAdapter
 
@@ -108,3 +108,25 @@ async def test_redirect_is_not_followed(respx_mock):
     policy = HttpPolicy(retry_count=0, follow_redirects=False)
     with pytest.raises(SourceUnavailable, match="리디렉션"):
         await policy.get(url)
+
+
+def test_stored_error_is_a_safe_code():
+    """DB에는 코드형 식별자만 남긴다. 예외 원문에는 전체 URL(=키)이 들어 있다."""
+    key = "FAKE-SEOUL-KEY-9999"
+    noisy = SourceUnavailable(f"출처에 접속할 수 없습니다: http://h:8088/{key}/json/")
+    assert _safe_error(noisy) == "SourceUnavailable"
+    assert _safe_error(SourceUnavailable("seoul_api_error:info-100")) == "seoul_api_error:info-100"
+
+
+def test_sanitize_clears_previously_stored_errors(repository):
+    """예전 코드가 저장해 둔 오류 원문을 지운다."""
+    repository.connection.execute(
+        "INSERT OR REPLACE INTO source_health(source_key, consecutive_failures, last_error)"
+        " VALUES ('seoul-reservation', 1, 'http://h:8088/SECRET/json/')"
+    )
+    repository.connection.commit()
+
+    repository.sanitize_stored_errors()
+
+    stored = repository.connection.execute("SELECT last_error FROM source_health").fetchone()[0]
+    assert "SECRET" not in (stored or "")
