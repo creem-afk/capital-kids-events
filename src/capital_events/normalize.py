@@ -20,6 +20,14 @@ def normalize_title(text: str) -> str:
 # 대상 판별. 태그만 돌려주면 "왜 그렇게 됐는지"와 "공개해도 되는지"를 알 수 없어서,
 # 태그·신뢰도·근거를 함께 돌려준다.
 Confidence = Literal["high", "medium", "review", "rejected"]
+GradeTag = Literal[
+    "lower_elementary",
+    "upper_elementary",
+    "all_elementary",
+    "elementary_unspecified",
+    "family",
+    "preschool",
+]
 
 
 @dataclass(frozen=True)
@@ -33,114 +41,109 @@ class AudienceDecision:
         return self.confidence in {"high", "medium"}
 
 
-# 성인만 대상인 신호. 난임부부 정원 프로그램·숲태교·양육자 교육이 "가족"이라는 낱말
-# 하나로 초등 가족행사에 섞여 공개되고 있었다(실측 7건).
-_ADULT_ONLY = re.compile(
-    r"난임|임산부|숲태교|태교|양육자|보호자교육|성인전용|어르신|노인|중장년|대학생|시니어"
+# 초등이라고 직접 말하는 신호. 성인·유아 차단을 뚫으려면 이 수준의 근거가 있어야 한다.
+# "어린이"만으로는 부족하다("아동, 19일 성인" 같은 제목이 통과해 버린다).
+_EXPLICIT_ELEMENTARY = re.compile(r"초등(?:학교|학생)?|초등생|초교생")
+# 어린이집은 보육기관이라 제외한다.
+_GENERAL_CHILD = re.compile(r"어린이(?!집)|아동|키즈|소년소녀")
+_PRESCHOOL_ONLY = re.compile(
+    r"영?유아|미취학|유치원|어린이집|만\s*[2-7]\s*세|[2-7]\s*[~～\-]\s*[2-7]\s*세"
 )
-# 초등·어린이가 대상임을 직접 말하는 신호
-# 유아(5~7세)는 여기 넣지 않는다. 넣으면 "유아 단체 교육 5~7세"까지
-# "초등 대상(학년 미상)"이 된다(실측 50건). 유아 행사는 '가족' 표기가 있을 때만
-# 가족행사로 통과한다.
-_CHILD_SIGNAL = re.compile(r"초등|초등생|초교생|어린이|아동|키즈|소년소녀")
-# 학교급이 중·고로 적힌 경우. 초등이 함께 없으면 학년 범위를 초등으로 읽지 않는다.
+_ADULT_ONLY = re.compile(
+    r"난임|임산부|숲태교|태교|양육자|보호자\s*교육|보육교사|보육교직원|교직원\s*교육|"
+    r"성인|어르신|노인|중장년|대학생|시니어"
+)
 _SECONDARY_SCHOOL = re.compile(r"중고등|중·고등|중학|중등|고등|고교")
-_ELEMENTARY = re.compile(r"초등")
 _FAMILY_SIGNAL = re.compile(r"가족|동반")
 
-_GRADE_RANGE = re.compile(r"(\d)\s*(?:~|-|–|—|∼)\s*(\d)\s*학년")
-# "6학년~성인"처럼 위쪽이 학년이 아닌 범위
-_GRADE_OPEN_RANGE = re.compile(r"(\d)\s*학년\s*(?:~|-|–|—|∼)\s*(?:성인|일반|누구나)")
-# "1, 2, 3학년"처럼 쉼표로 나열
-_GRADE_LIST = re.compile(r"((?:\d\s*,\s*)+\d)\s*학년")
-_GRADE_SINGLE = re.compile(r"(?<![\d~\-–—∼,])\s*(\d)\s*학년")
+# 숫자 없이 학년대를 말하는 표현. 이 처리를 빠뜨리면 "초등 고학년"이 학년 미상이 된다.
+_GRADE_WORD_TAGS = (
+    (re.compile(r"저학년"), "lower_elementary"),
+    (re.compile(r"고학년"), "upper_elementary"),
+    (re.compile(r"전\s*학년|전체\s*학년"), "all_elementary"),
+)
+_GRADE_RANGE = re.compile(r"(?P<start>\d)\s*(?:~|～|-|–|—|∼)\s*(?P<end>\d)\s*학년")
+_GRADE_LIST = re.compile(r"(?:\d\s*,\s*)+\d\s*학년")
+_GRADE_OPEN = re.compile(r"(?P<start>\d)\s*학년\s*(?:~|～|-|–|—|∼)\s*(?:성인|일반|누구나)")
+_GRADE_SINGLE = re.compile(r"(?<![\d~～\-–—∼,])\s*(?P<grade>\d)\s*학년")
 
-_LOWER = "lower_elementary"
-_UPPER = "upper_elementary"
-_ALL = "all_elementary"
-_UNSPECIFIED = "elementary_unspecified"
 
-
-def _tag_for_grades(grades: set[int]) -> str | None:
+def _tags_for_grades(grades: set[int]) -> set[str]:
+    grades = {g for g in grades if 1 <= g <= 6}
     if not grades:
-        return None
-    low = any(g <= 3 for g in grades)
-    high = any(g >= 4 for g in grades)
-    if low and high:
-        return _ALL if min(grades) <= 1 and max(grades) >= 6 else None
-    return _LOWER if low else _UPPER
-
-
-def _grade_tags_from_text(text: str, compact: str) -> tuple[set[str], list[str]]:
-    """학년 표기를 태그로 옮긴다. 표기가 여러 형태라 각각 처리한다."""
+        return set()
+    if min(grades) <= 1 and max(grades) >= 6:
+        return {"all_elementary"}
     tags: set[str] = set()
-    reasons: list[str] = []
-    if _SECONDARY_SCHOOL.search(compact) and not _ELEMENTARY.search(compact):
-        return tags, ["중·고등 대상이라 학년 범위를 읽지 않음"]
+    if any(g <= 3 for g in grades):
+        tags.add("lower_elementary")
+    if any(g >= 4 for g in grades):
+        tags.add("upper_elementary")
+    return tags
 
-    for start_text, end_text in _GRADE_RANGE.findall(text):
-        low, high = int(start_text), int(end_text)
-        grades = set(range(min(low, high), max(low, high) + 1))
-        tag = _tag_for_grades(grades)
-        if tag:
+
+def _classify_grade_tags(text: str) -> set[str]:
+    """모든 학년 표현을 검사해 합집합을 만든다.
+
+    하나라도 먼저 걸렸다고 나머지를 건너뛰면 "초등 1~3학년 및 6학년"에서
+    6학년이 사라진다.
+    """
+    if _SECONDARY_SCHOOL.search(text) and not _EXPLICIT_ELEMENTARY.search(text):
+        return set()
+
+    tags: set[str] = set()
+    for pattern, tag in _GRADE_WORD_TAGS:
+        if pattern.search(text):
             tags.add(tag)
-        else:
-            # 3~4학년처럼 저·고학년에 걸치면 둘 다 대상이다.
-            tags.update({_LOWER, _UPPER})
-        reasons.append(f"학년 범위 {low}~{high}")
+    for match in _GRADE_RANGE.finditer(text):
+        start, end = int(match.group("start")), int(match.group("end"))
+        tags.update(_tags_for_grades(set(range(min(start, end), max(start, end) + 1))))
+    for match in _GRADE_LIST.finditer(text):
+        tags.update(_tags_for_grades({int(v) for v in re.findall(r"\d", match.group(0))}))
+    for match in _GRADE_OPEN.finditer(text):
+        tags.update(_tags_for_grades(set(range(int(match.group("start")), 7))))
+    for match in _GRADE_SINGLE.finditer(text):
+        tags.update(_tags_for_grades({int(match.group("grade"))}))
 
-    for listed in _GRADE_LIST.findall(text):
-        grades = {int(n) for n in re.findall(r"\d", listed)}
-        tag = _tag_for_grades(grades)
-        tags.update({_LOWER, _UPPER} if tag is None else {tag})
-        reasons.append(f"학년 나열 {listed}")
-
-    for single in _GRADE_OPEN_RANGE.findall(text):
-        tags.add(_LOWER if int(single) <= 3 else _UPPER)
-        reasons.append(f"{single}학년 이상")
-
-    if not tags:
-        for single in _GRADE_SINGLE.findall(text):
-            tags.add(_LOWER if int(single) <= 3 else _UPPER)
-            reasons.append(f"단일 학년 {single}")
-
-    if {_LOWER, _UPPER} <= tags:
-        # 저·고학년을 모두 포함하지만 "전 학년"이라는 뜻은 아니다. 화면에서는 둘 다 보인다.
-        reasons.append("저·고학년 모두 포함")
-    return tags, reasons
+    if "all_elementary" in tags:
+        tags.discard("lower_elementary")
+        tags.discard("upper_elementary")
+    return tags
 
 
-def classify_audience(text: str) -> AudienceDecision:
-    compact = re.sub(r"\s+", "", text)
-    child = bool(_CHILD_SIGNAL.search(compact))
-    reasons: list[str] = []
+def classify_audience(*parts: str) -> AudienceDecision:
+    text = " ".join(part for part in parts if part).strip()
+    grade_tags = _classify_grade_tags(text)
+    explicit = bool(grade_tags & {"lower_elementary", "upper_elementary", "all_elementary"}) or bool(
+        _EXPLICIT_ELEMENTARY.search(text)
+    )
+    family = bool(_FAMILY_SIGNAL.search(text))
 
-    if _ADULT_ONLY.search(compact) and not child:
-        return AudienceDecision(frozenset(), "rejected", ("성인 전용 대상 표기",))
+    # 성인·교직원 전용은 초등이라고 직접 적혀 있을 때만 통과시킨다.
+    if _ADULT_ONLY.search(text) and not explicit:
+        return AudienceDecision(frozenset(), "rejected", ("adult_or_staff_only",))
 
-    tags, grade_reasons = _grade_tags_from_text(text, compact)
-    reasons.extend(grade_reasons)
+    # 유아 전용을 초등 행사로 공개하지 않는다. 태그는 남겨 나중에 쓸 수 있게 한다.
+    if _PRESCHOOL_ONLY.search(text) and not explicit:
+        tags = {"preschool"} | ({"family"} if family else set())
+        return AudienceDecision(
+            frozenset(tags), "review", ("preschool_without_elementary_signal",)
+        )
 
-    if _FAMILY_SIGNAL.search(compact):
-        tags.add("family")
-        reasons.append("가족 대상 표기")
+    if family:
+        grade_tags.add("family")
+    if explicit and not (grade_tags & {"lower_elementary", "upper_elementary", "all_elementary"}):
+        grade_tags.add("elementary_unspecified")
+    if _GENERAL_CHILD.search(text) and not grade_tags:
+        grade_tags.add("elementary_unspecified")
 
-    if child and not (tags - {"family"}):
-        # 초등·어린이라고만 하고 학년을 적지 않은 경우. "초등학생"만으로 전 학년이라
-        # 단정하면 5~6학년 전용 프로그램까지 전 학년으로 뭉개진다.
-        tags.add(_UNSPECIFIED)
-        reasons.append("초등·어린이 대상이나 학년 미상")
-
-    if not tags:
-        return AudienceDecision(frozenset(), "rejected", ("초등 가족 대상 근거 없음",))
-
-    if tags - {"family", _UNSPECIFIED}:
+    if grade_tags & {"lower_elementary", "upper_elementary", "all_elementary"}:
         confidence: Confidence = "high"
-    elif child or "family" in tags:
+    elif grade_tags:
         confidence = "medium"
     else:
-        confidence = "review"
-    return AudienceDecision(frozenset(tags), confidence, tuple(reasons))
+        return AudienceDecision(frozenset(), "rejected", ("no_audience_signal",))
+    return AudienceDecision(frozenset(grade_tags), confidence, ("classified_from_target_text",))
 
 
 def classify_grade_tags(text: str) -> set[str]:

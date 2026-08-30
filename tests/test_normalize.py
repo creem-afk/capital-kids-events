@@ -20,7 +20,7 @@ from capital_events.normalize import (
         # "초등학생"이라고만 하면 학년을 모르는 것이다. 전 학년으로 단정하면
         # 5~6학년 전용 프로그램까지 같은 태그가 된다.
         ("초등학생 가족", {"elementary_unspecified", "family"}),
-        ("어린이 동반 가족", {"elementary_unspecified", "family"}),
+        ("어린이 동반 가족", {"family"}),
     ],
 )
 def test_classifies_elementary_grade_ranges(text, expected):
@@ -170,3 +170,55 @@ def test_resolve_region_never_guesses_seoul():
 
 def test_resolve_region_falls_back_to_address():
     assert resolve_region("", region_hint="서울", address="서울특별시 중구 세종대로") == ("서울", "중구")
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("초등 고학년 대상", {"upper_elementary"}),
+        ("초등 저학년 대상", {"lower_elementary"}),
+        ("초등 전 학년", {"all_elementary"}),
+        ("초등고학년", {"upper_elementary"}),
+        # 하나가 걸렸다고 나머지를 건너뛰면 6학년이 사라진다.
+        ("초등 1~3학년 및 6학년", {"lower_elementary", "upper_elementary"}),
+        ("초등 고학년~성인", {"upper_elementary"}),
+    ],
+)
+def test_grade_word_expressions(text, expected):
+    """숫자 없는 학년대 표현을 빠뜨려 '초등 고학년'이 학년 미상이 되던 회귀를 잡는다."""
+    decision = classify_audience(text)
+    assert expected <= set(decision.grade_tags)
+    assert decision.publishable
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "(도봉구) 발바닥공원 힐링센터 원예치유프로그램(성인)",
+        "(도봉구) 발바닥공원 힐링센터 평일프로그램(성인)",
+        "영등포구보건소 보육교사 심폐소생술 교육(법정의무교육)",
+        "(성인) 가족 프로그램",
+        "어린이집 보육교사 법정의무교육",
+        "고등 1~3학년",
+    ],
+)
+def test_adult_and_staff_programs_are_not_publishable(text):
+    """실제 라이브에 새어 나갔던 성인·보육교사 프로그램."""
+    assert not classify_audience(text).publishable
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "유치원 및 어린이집 단체 5~7세",
+        "유아 6~7세 미취학 프로그램",
+        "한강 생태 유아 놀이 프로그램 모집",
+        "[노원구, 노원골 유아숲체험원] 시설체험",
+    ],
+)
+def test_preschool_only_is_not_published_as_elementary(text):
+    """유아 전용을 초등 행사로 공개하지 않는다. 태그는 preschool로 남긴다."""
+    decision = classify_audience(text)
+    assert not decision.publishable
+    assert "preschool" in decision.grade_tags
+    assert not (decision.grade_tags & {"lower_elementary", "upper_elementary", "all_elementary"})

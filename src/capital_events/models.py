@@ -6,6 +6,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, model_validator
 
+from .normalize import GradeTag
+
 
 class ScheduleKind(StrEnum):
     """일정의 의미. 기간 길이로 추정하지 않고 출처가 알려주는 대로 어댑터가 정한다.
@@ -84,7 +86,8 @@ class Event(BaseModel):
     longitude: float | None = None
     age_min: int | None = Field(default=None, ge=0)
     age_max: int | None = Field(default=None, ge=0)
-    grade_tags: set[str] = Field(default_factory=set)
+    # 자유 문자열이면 오타·미정의 태그가 조용히 공개된다.
+    grade_tags: set[GradeTag] = Field(default_factory=set)
     # 출처에 관람대상 항목이 없어 제목·분야로 추정한 건인지. 화면에서 구분해 보여준다.
     audience_inferred: bool = False
     schedule_kind: ScheduleKind = ScheduleKind.UNKNOWN
