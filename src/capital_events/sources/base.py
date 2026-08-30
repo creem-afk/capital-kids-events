@@ -11,6 +11,17 @@ import httpx
 from ..models import Event
 
 
+def _safe_url(url: str) -> str:
+    """오류 메시지에 쓸 수 있게 스킴과 호스트만 남긴다.
+
+    서울 Open API는 인증키를 경로에, 문화포털은 쿼리에 담는다. 전체 URL을 오류
+    문자열에 넣으면 그 문자열이 source_health.last_error로 저장되고 공개 피드까지
+    흘러간다.
+    """
+    parsed = urlparse(url)
+    return f"{parsed.scheme}://{parsed.netloc}" if parsed.netloc else "(주소 없음)"
+
+
 class SourceUnavailable(RuntimeError):
     """A source could not be collected safely in the current run."""
 
@@ -44,7 +55,7 @@ class HttpPolicy:
     ) -> httpx.Response:
         parsed = urlparse(url)
         if parsed.scheme not in {"http", "https"} or not parsed.netloc:
-            raise SourceUnavailable(f"허용되지 않은 주소입니다: {url}")
+            raise SourceUnavailable(f"허용되지 않은 주소입니다: {_safe_url(url)}")
 
         last_error: Exception | None = None
         for attempt in range(self.retry_count + 1):
@@ -64,7 +75,7 @@ class HttpPolicy:
                 last_error = exc
                 if attempt < self.retry_count:
                     await asyncio.sleep(0.1 * (attempt + 1))
-        raise SourceUnavailable(f"출처에 접속할 수 없습니다: {url}") from last_error
+        raise SourceUnavailable(f"출처에 접속할 수 없습니다: {_safe_url(url)}") from last_error
 
     async def _respect_host_spacing(self, host: str) -> None:
         async with self._lock:

@@ -35,7 +35,7 @@ def export_public_feed(
     payload = {
         "generated_at": now.isoformat(),
         "event_count": len(events),
-        "source_health": repository.source_health(),
+        "source_health": _public_source_health(repository.source_health()),
         "events": [event.public_dict() for event in events],
     }
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -47,3 +47,17 @@ def export_public_feed(
     os.replace(temporary_path, output_path)
     repository.record_export(len(events), now)
     return ExportResult(len(events), output_path, now)
+
+
+# last_error에는 예외 원문이 들어간다. 공개 피드에는 상태만 내보낸다.
+_PUBLIC_HEALTH_FIELDS = (
+    "source_key",
+    "consecutive_failures",
+    "last_success_at",
+    "last_failure_at",
+    "last_item_count",
+)
+
+
+def _public_source_health(rows: list[dict[str, object]]) -> list[dict[str, object]]:
+    return [{k: row.get(k) for k in _PUBLIC_HEALTH_FIELDS} for row in rows]

@@ -52,7 +52,6 @@ export interface SourceHealth {
   consecutive_failures: number;
   last_success_at?: string | null;
   last_failure_at?: string | null;
-  last_error: string;
   last_item_count: number;
 }
 
