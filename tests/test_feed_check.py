@@ -138,7 +138,11 @@ def test_single_source_failure_does_not_block_deploy(tmp_path):
     assert check_feed(_write(tmp_path, payload), now=NOW) == []
 
 
-def test_repeated_source_failure_is_flagged(tmp_path):
+def test_repeated_source_failure_warns_without_blocking(tmp_path):
+    """출처가 죽은 건 알려야 하지만, 그걸로 멀쩡한 다른 출처의 갱신까지 막으면 안 된다."""
+    from capital_events.feed_check import _WARNINGS
+
     payload = _feed([_event()])
     payload["source_health"][1].update(consecutive_failures=3, last_item_count=0)
-    assert any("source_failing_repeatedly" in p for p in check_feed(_write(tmp_path, payload), now=NOW))
+    assert check_feed(_write(tmp_path, payload), now=NOW) == []
+    assert any("source_failing_repeatedly" in w for w in _WARNINGS)

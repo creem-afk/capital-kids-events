@@ -63,7 +63,7 @@ class HttpPolicy:
     ) -> httpx.Response:
         parsed = urlparse(url)
         if parsed.scheme not in {"http", "https"} or not parsed.netloc:
-            raise SourceUnavailable(f"허용되지 않은 주소입니다: {_safe_url(url)}")
+            raise SourceUnavailable(f"unsupported_url:{parsed.hostname or 'none'}")
 
         for attempt in range(self.retry_count + 1):
             await self._respect_host_spacing(parsed.netloc)
@@ -80,7 +80,7 @@ class HttpPolicy:
                         # 키가 경로에 들어가는 출처는 리디렉션을 따라가면 키가 다른
                         # 호스트로 새어 나간다. 따라가지 않고 실패로 처리한다.
                         raise SourceUnavailable(
-                            f"리디렉션을 따르지 않습니다: {_safe_url(url)}"
+                            f"redirect_rejected:{parsed.hostname}"
                         )
                     response.raise_for_status()
                     return response
@@ -89,7 +89,7 @@ class HttpPolicy:
                 if attempt < self.retry_count:
                     await asyncio.sleep(0.1 * (attempt + 1))
         # from None: httpx 원본 예외가 __cause__에 남으면 전체 URL(=키)이 따라온다.
-        raise SourceUnavailable(f"출처에 접속할 수 없습니다: {_safe_url(url)}") from None
+        raise SourceUnavailable(f"source_unreachable:{parsed.hostname}") from None
 
     async def _respect_host_spacing(self, host: str) -> None:
         async with self._lock:

@@ -20,6 +20,8 @@ from .normalize import REGION_DISTRICTS
 
 KST = ZoneInfo("Asia/Seoul")
 MAX_FEED_AGE = timedelta(hours=36)
+# 배포를 막지는 않지만 로그에 남겨야 하는 것들
+_WARNINGS: list[str] = []
 MAX_FUTURE_SKEW = timedelta(minutes=10)
 REQUIRED_SOURCES = {"culture-portal", "seoul-reservation"}
 
@@ -32,6 +34,7 @@ def check_feed(path: Path, *, now: datetime | None = None, allow_demo: bool = Fa
     """
     now = now or datetime.now(KST)
     problems: list[str] = []
+    warnings: list[str] = []
     payload = json.loads(path.read_text(encoding="utf-8"))
     raw_events = payload.get("events", [])
 
@@ -93,12 +96,13 @@ def check_feed(path: Path, *, now: datetime | None = None, allow_demo: bool = Fa
     for row in rows:
         if "last_error" in row:
             problems.append(f"public_last_error_present:{row.get('source_key')}")
-        # 한 번 실패했다고 배포를 막지 않는다. 3회 연속 실패하면 그 출처 행사는
-        # visible_events에서 숨겨지므로, 그때가 진짜 문제다.
+        # 출처가 죽은 건 알려야 하지만, 그걸로 배포를 막으면 멀쩡한 다른 출처의
+        # 갱신까지 멈춘다. 데이터 계약 위반이 아니라 운영 경고로 다룬다.
         failures = int(row.get("consecutive_failures") or 0)
         if not allow_demo and failures >= 3:
-            problems.append(f"source_failing_repeatedly:{row.get('source_key')}:{failures}")
+            warnings.append(f"source_failing_repeatedly:{row.get('source_key')}:{failures}")
 
+    _WARNINGS[:] = warnings
     return problems
 
 
@@ -118,6 +122,8 @@ def main(argv: list[str] | None = None) -> int:
     problems = check_feed(paths[0], allow_demo=allow_demo)
     counts = region_counts(paths[0])
     print(f"지역별 건수: {counts}")
+    for warning in _WARNINGS:
+        print(f"  [경고] {warning}")
     if problems:
         for problem in problems:
             print(f"  [위반] {problem}")

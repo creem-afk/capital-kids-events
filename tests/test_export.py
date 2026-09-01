@@ -106,7 +106,7 @@ async def test_redirect_is_not_followed(respx_mock):
         return_value=httpx.Response(302, headers={"Location": "https://evil.example/x"})
     )
     policy = HttpPolicy(retry_count=0, follow_redirects=False)
-    with pytest.raises(SourceUnavailable, match="리디렉션"):
+    with pytest.raises(SourceUnavailable, match="redirect_rejected"):
         await policy.get(url)
 
 
