@@ -11,23 +11,6 @@ import httpx
 from ..models import Event
 
 
-def _safe_url(url: str) -> str:
-    """오류 메시지에 쓸 수 있게 스킴과 호스트만 남긴다.
-
-    서울 Open API는 인증키를 경로에, 문화포털은 쿼리에 담는다. 전체 URL을 오류
-    문자열에 넣으면 그 문자열이 source_health.last_error로 저장되고 공개 피드까지
-    흘러간다.
-    """
-    parsed = urlparse(url)
-    if not parsed.hostname:
-        return "(주소 없음)"
-    # netloc을 그대로 쓰면 user:password@host 형태의 자격증명이 남는다.
-    authority = parsed.hostname
-    if parsed.port:
-        authority = f"{authority}:{parsed.port}"
-    return f"{parsed.scheme}://{authority}"
-
-
 class SourceUnavailable(RuntimeError):
     """A source could not be collected safely in the current run."""
 

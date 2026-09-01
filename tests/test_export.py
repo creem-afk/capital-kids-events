@@ -6,7 +6,7 @@ import pytest
 
 from capital_events.export import UnsafeExportDrop, export_public_feed
 from capital_events.pipeline import PipelineSettings, _safe_error, run_pipeline
-from capital_events.sources.base import HttpPolicy, SourceUnavailable, _safe_url
+from capital_events.sources.base import HttpPolicy, SourceUnavailable
 from capital_events.sources.seoul import SeoulReservationAdapter
 
 
@@ -62,24 +62,29 @@ async def test_public_feed_never_leaks_api_key(tmp_path, now):
     assert "last_error" not in published
 
 
-def test_http_policy_error_hides_path_and_query():
-    """오류 메시지가 스킴·호스트까지만 남기는지 확인한다."""
-    assert _safe_url("http://openapi.seoul.go.kr:8088/SECRET/json/X/1/1/") == (
-        "http://openapi.seoul.go.kr:8088"
-    )
-    assert _safe_url("https://apis.data.go.kr/B553457/cultureinfo/period2?serviceKey=SECRET") == (
-        "https://apis.data.go.kr"
-    )
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "url",
+    [
+        # 서울은 키가 경로에, 문화포털은 쿼리에 있다. 자격증명 형태도 확인한다.
+        "http://openapi.seoul.go.kr:8088/FAKE-SEOUL-KEY-9999/json/X/1/1/",
+        "https://apis.data.go.kr/B553457/cultureinfo/period2?serviceKey=FAKE-SEOUL-KEY-9999",
+        "https://user:FAKE-SEOUL-KEY-9999@apis.data.go.kr/x",
+    ],
+)
+async def test_unreachable_source_error_never_carries_the_key(respx_mock, url):
+    """실제 예외 경로에서 키가 남지 않는지 본다.
 
+    전에는 _safe_url()만 단위 테스트했는데, 그 함수는 프로덕션에서 더 이상 쓰이지
+    않아 통과해도 아무것도 보장하지 못했다.
+    """
+    # 자격증명(user:pass@)이 든 URL은 startswith 매칭이 안 되므로 전체를 가로챈다.
+    respx_mock.route().mock(side_effect=httpx.ConnectError("boom"))
+    with pytest.raises(SourceUnavailable) as caught:
+        await HttpPolicy(retry_count=0, timeout_seconds=1).get(url)
 
-def test_safe_url_strips_credentials_and_path():
-    """서울 키는 경로에, 문화포털 키는 쿼리에 있다. 둘 다 남으면 안 된다."""
-    assert _safe_url("http://openapi.seoul.go.kr:8088/SECRET/json/X/1/1/") == (
-        "http://openapi.seoul.go.kr:8088"
-    )
-    assert _safe_url("https://user:pw@apis.data.go.kr/x?serviceKey=SECRET") == (
-        "https://apis.data.go.kr"
-    )
+    assert "FAKE-SEOUL-KEY-9999" not in str(caught.value)
+    assert "FAKE-SEOUL-KEY-9999" not in repr(caught.value)
 
 
 @pytest.mark.asyncio

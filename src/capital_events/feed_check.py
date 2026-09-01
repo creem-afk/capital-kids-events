@@ -20,14 +20,14 @@ from .normalize import REGION_DISTRICTS
 
 KST = ZoneInfo("Asia/Seoul")
 MAX_FEED_AGE = timedelta(hours=36)
-# 배포를 막지는 않지만 로그에 남겨야 하는 것들
-_WARNINGS: list[str] = []
 MAX_FUTURE_SKEW = timedelta(minutes=10)
 REQUIRED_SOURCES = {"culture-portal", "seoul-reservation"}
 
 
-def check_feed(path: Path, *, now: datetime | None = None, allow_demo: bool = False) -> list[str]:
-    """계약 위반 목록을 돌려준다. 비어 있으면 통과다.
+def check_feed(
+    path: Path, *, now: datetime | None = None, allow_demo: bool = False
+) -> tuple[list[str], list[str]]:
+    """(치명적 위반, 운영 경고)를 돌려준다. 위반이 비어 있으면 통과다.
 
     각 행을 Event 모델로 다시 검증한다. 필드 존재만 보면 grade_tags에 정의되지 않은
     값이 들어가도 통과해 버린다.
@@ -102,8 +102,7 @@ def check_feed(path: Path, *, now: datetime | None = None, allow_demo: bool = Fa
         if not allow_demo and failures >= 3:
             warnings.append(f"source_failing_repeatedly:{row.get('source_key')}:{failures}")
 
-    _WARNINGS[:] = warnings
-    return problems
+    return problems, warnings
 
 
 def region_counts(path: Path) -> dict[str, int]:
@@ -119,10 +118,10 @@ def main(argv: list[str] | None = None) -> int:
         print("사용법: python -m capital_events.feed_check <events.json> [--allow-demo]")
         return 2
 
-    problems = check_feed(paths[0], allow_demo=allow_demo)
+    problems, warnings = check_feed(paths[0], allow_demo=allow_demo)
     counts = region_counts(paths[0])
     print(f"지역별 건수: {counts}")
-    for warning in _WARNINGS:
+    for warning in warnings:
         print(f"  [경고] {warning}")
     if problems:
         for problem in problems:

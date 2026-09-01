@@ -102,7 +102,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .badge-row { display: inline-flex; gap: 6px; flex-wrap: wrap; }
 .trust-inferred { background: #fff3e0; color: #8a5a17; border: 1px solid #f0d9b5; }
 
-.period-marker { background: #e8eef2; color: #5b7382; }
 
 .region-picker { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .region-picker legend { font-size: 14px; color: #527080; margin-bottom: 6px; }

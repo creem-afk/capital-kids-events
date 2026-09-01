@@ -189,11 +189,6 @@ REGION_DISTRICTS: dict[str, frozenset[str]] = {
 }
 
 
-def region_from_district(name: str) -> tuple[str, str]:
-    """이름만 주어졌을 때. 새 코드는 resolve_region을 쓴다."""
-    return resolve_region(name)
-
-
 def resolve_region(
     district: str,
     *,

@@ -7,7 +7,6 @@ from capital_events.normalize import (
     classify_grade_tags,
     normalize_region,
     normalize_title,
-    region_from_district,
     resolve_region,
 )
 
@@ -103,11 +102,11 @@ def test_same_name_district_with_explicit_hint():
 
 def test_region_from_district_maps_outside_seoul():
     """서울 출처가 과천시 행사를 '서울 · 과천시'로 표시하던 걸 잡는다."""
-    assert region_from_district("종로구") == ("서울", "종로구")
-    assert region_from_district("과천시") == ("경기", "과천시")
-    assert region_from_district("부평구") == ("인천", "부평구")
+    assert resolve_region("종로구") == ("서울", "종로구")
+    assert resolve_region("과천시") == ("경기", "과천시")
+    assert resolve_region("부평구") == ("인천", "부평구")
     with pytest.raises(ValueError):
-        region_from_district("상주시")
+        resolve_region("상주시")
 
 
 @pytest.mark.parametrize(

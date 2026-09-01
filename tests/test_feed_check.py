@@ -54,25 +54,25 @@ def _feed(events, **overrides):
 
 
 def test_valid_feed_passes(tmp_path):
-    assert check_feed(_write(tmp_path, _feed([_event()])), now=NOW) == []
+    assert check_feed(_write(tmp_path, _feed([_event()])), now=NOW)[0] == []
 
 
 def test_detects_count_mismatch(tmp_path):
     path = _write(tmp_path, _feed([_event()], event_count=99))
-    assert any("event_count_mismatch" in p for p in check_feed(path, now=NOW))
+    assert any("event_count_mismatch" in p for p in check_feed(path, now=NOW)[0])
 
 
 def test_detects_last_error_leak(tmp_path):
     """last_error에는 요청 URL(=키)이 들어갈 수 있다."""
     payload = _feed([_event()])
     payload["source_health"][0]["last_error"] = "boom"
-    assert any("last_error" in p for p in check_feed(_write(tmp_path, payload), now=NOW))
+    assert any("last_error" in p for p in check_feed(_write(tmp_path, payload), now=NOW)[0])
 
 
 def test_detects_demo_data_in_production(tmp_path):
     path = _write(tmp_path, _feed([_event(source_key="demo")]))
-    assert any("demo_data_in_production" in p for p in check_feed(path, now=NOW))
-    assert check_feed(path, now=NOW, allow_demo=True) == []
+    assert any("demo_data_in_production" in p for p in check_feed(path, now=NOW)[0])
+    assert check_feed(path, now=NOW, allow_demo=True)[0] == []
 
 
 @pytest.mark.parametrize(
@@ -85,12 +85,12 @@ def test_detects_demo_data_in_production(tmp_path):
 )
 def test_detects_bad_event_fields(tmp_path, field, value, needle):
     path = _write(tmp_path, _feed([_event(**{field: value})]))
-    assert any(needle in p for p in check_feed(path, now=NOW))
+    assert any(needle in p for p in check_feed(path, now=NOW)[0])
 
 
 def test_detects_stale_feed(tmp_path):
     path = _write(tmp_path, _feed([_event()], generated_at="2026-08-01T00:00:00+09:00"))
-    assert any("feed_is_stale" in p for p in check_feed(path, now=NOW))
+    assert any("feed_is_stale" in p for p in check_feed(path, now=NOW)[0])
 
 
 @pytest.mark.parametrize(
@@ -128,21 +128,20 @@ def test_detects_tampered_feed(tmp_path, name, mutate, needle):
     payload["event_count"] = 1
     mutate(payload)
     payload["event_count"] = len(payload["events"])
-    assert any(needle in problem for problem in check_feed(_write(tmp_path, payload), now=NOW))
+    assert any(needle in problem for problem in check_feed(_write(tmp_path, payload), now=NOW)[0])
 
 
 def test_single_source_failure_does_not_block_deploy(tmp_path):
     """한 출처가 하루 실패했다고 배포를 막으면 안 된다. 3회 연속이 진짜 문제다."""
     payload = _feed([_event()])
     payload["source_health"][1].update(consecutive_failures=1, last_item_count=0)
-    assert check_feed(_write(tmp_path, payload), now=NOW) == []
+    assert check_feed(_write(tmp_path, payload), now=NOW)[0] == []
 
 
 def test_repeated_source_failure_warns_without_blocking(tmp_path):
     """출처가 죽은 건 알려야 하지만, 그걸로 멀쩡한 다른 출처의 갱신까지 막으면 안 된다."""
-    from capital_events.feed_check import _WARNINGS
-
     payload = _feed([_event()])
     payload["source_health"][1].update(consecutive_failures=3, last_item_count=0)
-    assert check_feed(_write(tmp_path, payload), now=NOW) == []
-    assert any("source_failing_repeatedly" in w for w in _WARNINGS)
+    problems, warnings = check_feed(_write(tmp_path, payload), now=NOW)
+    assert problems == []
+    assert any("source_failing_repeatedly" in w for w in warnings)

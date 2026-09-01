@@ -10,7 +10,11 @@ export async function loadFeed(): Promise<EventFeed> {
 
 export function deriveBookingStatus(event: PublicEvent, now: Date): BookingStatus {
   if (event.booking_status === "cancelled") return "cancelled";
-  if (!event.booking_open || !event.booking_close) return event.booking_status;
+  if (!event.booking_open || !event.booking_close) {
+    // 문화포털 건에는 예약 정보가 없어 booking_status가 계속 upcoming이다.
+    // 행사가 끝났는데도 "접수 중·예정"에 남지 않도록 행사 종료로 판단한다.
+    return new Date(event.event_end) < now ? "closed" : event.booking_status;
+  }
   const opening = new Date(event.booking_open);
   const closing = new Date(event.booking_close);
   if (now < opening) return "upcoming";
