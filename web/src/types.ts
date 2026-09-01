@@ -81,15 +81,18 @@ export interface EventFeed {
 }
 
 /** active는 open만이 아니라 upcoming도 포함한다. 이름이 "예약 가능"이면 오해한다. */
+import type { CategoryGroupId } from "./categories";
+
 export type BookingFilter = BookingStatus | "all" | "active" | "open_now";
 export type SortMode = "action" | "booking_open" | "booking_close" | "event_start";
 
 export interface EventFilters {
-  region: Region | "all";
+  /** 빈 배열이면 전체. 복수 선택을 위해 배열로 둔다. */
+  regions: Region[];
   district: string;
   grade: string;
   price: PriceType | "all";
-  category: string;
+  category: CategoryGroupId | "all";
   booking: BookingFilter;
   sort: SortMode;
   query: string;

@@ -8,7 +8,7 @@ describe("filterEvents", () => {
     const result = filterEvents(
       events,
       {
-        region: "서울",
+        regions: ["서울"] as const,
         district: "all",
         grade: "lower_elementary",
         price: "free",
@@ -26,7 +26,7 @@ describe("filterEvents", () => {
     const result = filterEvents(
       events,
       {
-        region: "all",
+        regions: [],
         district: "all",
         grade: "all",
         price: "all",
@@ -93,5 +93,44 @@ describe("예약 상태 필터와 정렬 모드", () => {
     const ids = filterEvents(all, { ...DEFAULT_FILTERS, booking: "all", sort: "booking_close" }, at)
       .map((e) => e.id);
     expect(ids).toEqual(["closed", "soon", "upcoming", "open"]);
+  });
+});
+
+describe("지역 복수선택과 유형 그룹", () => {
+  const at = new Date("2026-08-20T09:00:00+09:00");
+  const make = (id: string, region: "서울" | "경기" | "인천", category: string) => ({
+    ...events[0],
+    id,
+    region,
+    category,
+    booking_open: "2026-08-01T00:00:00+09:00",
+    booking_close: "2026-09-30T00:00:00+09:00"
+  });
+  const all = [
+    make("s", "서울", "교육체험"),
+    make("g", "경기", "공원탐방"),
+    make("i", "인천", "음악/콘서트")
+  ];
+
+  it("빈 배열이면 전체 지역을 보여준다", () => {
+    expect(filterEvents(all, DEFAULT_FILTERS, at)).toHaveLength(3);
+  });
+
+  it("여러 지역을 동시에 고를 수 있다", () => {
+    const ids = filterEvents(all, { ...DEFAULT_FILTERS, regions: ["서울", "인천"] }, at)
+      .map((event) => event.id);
+    expect(new Set(ids)).toEqual(new Set(["s", "i"]));
+  });
+
+  it("유형은 원본 분류가 아니라 그룹으로 거른다", () => {
+    // 출처가 두 곳이라 원본 분류가 15종이다. 그룹으로 묶어야 고를 수 있다.
+    const ids = filterEvents(all, { ...DEFAULT_FILTERS, category: "outdoor" }, at)
+      .map((event) => event.id);
+    expect(ids).toEqual(["g"]);
+  });
+
+  it("모르는 분류는 버리지 않고 기타로 보낸다", () => {
+    const unknown = [make("x", "서울", "새로운분류")];
+    expect(filterEvents(unknown, { ...DEFAULT_FILTERS, category: "etc" }, at)).toHaveLength(1);
   });
 });

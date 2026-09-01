@@ -62,9 +62,9 @@ export default function App({ initialFeed, now: fixedNow }: AppProps) {
   const districts = useMemo(() => {
     if (!feed) return [];
     return [...new Set(feed.events
-      .filter((event) => filters.region === "all" || event.region === filters.region)
+      .filter((event) => filters.regions.length === 0 || filters.regions.includes(event.region))
       .map((event) => event.district))].sort();
-  }, [feed, filters.region]);
+  }, [feed, filters.regions]);
   const hasDelayedSource = feed?.source_health.some((source) => source.consecutive_failures > 0);
 
   function changeMonth(offset: number) {

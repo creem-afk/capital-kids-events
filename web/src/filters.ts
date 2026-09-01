@@ -1,8 +1,9 @@
+import { categoryGroupOf } from "./categories";
 import { deriveBookingStatus } from "./data";
 import type { BookingStatus, EventFilters, GradeTag, PublicEvent } from "./types";
 
 export const DEFAULT_FILTERS: EventFilters = {
-  region: "all",
+  regions: [],
   district: "all",
   grade: "all",
   price: "all",
@@ -19,11 +20,11 @@ export function filterEvents(
 ): PublicEvent[] {
   const query = filters.query.trim().toLocaleLowerCase("ko-KR");
   return [...events]
-    .filter((event) => filters.region === "all" || event.region === filters.region)
+    .filter((event) => filters.regions.length === 0 || filters.regions.includes(event.region))
     .filter((event) => filters.district === "all" || event.district === filters.district)
     .filter((event) => filters.grade === "all" || event.grade_tags.includes(filters.grade as GradeTag))
     .filter((event) => filters.price === "all" || event.price_type === filters.price)
-    .filter((event) => filters.category === "all" || event.category === filters.category)
+    .filter((event) => filters.category === "all" || categoryGroupOf(event) === filters.category)
     .filter((event) => {
       if (filters.booking === "all") return true;
       const status = deriveBookingStatus(event, now);

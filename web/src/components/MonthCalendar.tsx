@@ -44,12 +44,9 @@ export default function MonthCalendar({
     // 정확한 일정과 운영기간을 나눠 센다. 합치면 하루에 100건이 넘어
     // "오늘 갈 수 있는 행사"를 알 수 없다.
     const datedCount = events.filter((event) => occursOnDay(event, key)).length;
-    const periodCount =
-      events.filter((event) => occursOnDay(event, key, true)).length - datedCount;
     const descriptions = [
       bookingCount ? `예약 시작 ${bookingCount}건` : "",
-      datedCount ? `정확한 일정 ${datedCount}건` : "",
-      periodCount ? `운영기간 포함 ${periodCount}건` : ""
+      datedCount ? `정확한 일정 ${datedCount}건` : ""
     ].filter(Boolean);
     const weekday = weekdays[new Date(year, monthIndex, day).getDay()];
     const label = `${monthIndex + 1}월 ${day}일 ${weekday}요일${descriptions.length ? `, ${descriptions.join(", ")}` : ""}`;
@@ -69,7 +66,6 @@ export default function MonthCalendar({
         <span className="calendar-markers" aria-hidden="true">
           {bookingCount > 0 && <i className="booking-marker">{bookingCount}</i>}
           {datedCount > 0 && <i className="event-marker">{datedCount}</i>}
-          {periodCount > 0 && <i className="period-marker">{periodCount}</i>}
         </span>
       </button>
     );
@@ -80,7 +76,6 @@ export default function MonthCalendar({
       <div className="calendar-legend" aria-hidden="true">
         <span><i className="booking-marker" />예약 시작</span>
         <span><i className="event-marker" />정확한 일정</span>
-        <span><i className="period-marker" />운영기간</span>
       </div>
       <div className="calendar-grid calendar-weekdays" aria-hidden="true">
         {weekdays.map((weekday) => <span key={weekday}>{weekday}</span>)}

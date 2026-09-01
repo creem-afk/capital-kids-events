@@ -1,4 +1,7 @@
-import type { EventFilters } from "../types";
+import { CATEGORY_GROUPS } from "../categories";
+import type { EventFilters, Region } from "../types";
+
+const REGIONS: Region[] = ["서울", "경기", "인천"];
 
 interface FilterPanelProps {
   filters: EventFilters;
@@ -17,19 +20,36 @@ export default function FilterPanel({ filters, onChange, districts }: FilterPane
           onChange={(event) => onChange({ ...filters, query: event.target.value })}
         />
       </label>
-      <label>지역
-        <select
-          value={filters.region}
-          onChange={(event) => onChange({
-            ...filters,
-            region: event.target.value as EventFilters["region"],
-            district: "all"
-          })}
-        >
-          <option value="all">전체</option><option value="서울">서울</option>
-          <option value="경기">경기</option><option value="인천">인천</option>
-        </select>
-      </label>
+      <fieldset className="region-picker">
+        <legend>지역</legend>
+        {REGIONS.map((region) => {
+          const active = filters.regions.includes(region);
+          return (
+            <button
+              key={region}
+              type="button"
+              className={`region-chip${active ? " active" : ""}`}
+              aria-pressed={active}
+              onClick={() =>
+                onChange({
+                  ...filters,
+                  regions: active
+                    ? filters.regions.filter((value) => value !== region)
+                    : [...filters.regions, region],
+                  district: "all"
+                })
+              }
+            >{region}</button>
+          );
+        })}
+        {filters.regions.length > 0 && (
+          <button
+            type="button"
+            className="region-chip clear"
+            onClick={() => onChange({ ...filters, regions: [], district: "all" })}
+          >전체</button>
+        )}
+      </fieldset>
       <label>시·군·구
         <select
           value={filters.district}
@@ -37,6 +57,19 @@ export default function FilterPanel({ filters, onChange, districts }: FilterPane
         >
           <option value="all">전체</option>
           {districts.map((district) => <option key={district}>{district}</option>)}
+        </select>
+      </label>
+      <label>유형
+        <select
+          value={filters.category}
+          onChange={(event) =>
+            onChange({ ...filters, category: event.target.value as EventFilters["category"] })
+          }
+        >
+          <option value="all">전체</option>
+          {CATEGORY_GROUPS.map((group) => (
+            <option key={group.id} value={group.id}>{group.label}</option>
+          ))}
         </select>
       </label>
       <label>학년

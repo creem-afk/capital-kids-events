@@ -50,7 +50,8 @@ test("휴대폰에서 행사 필터와 공식 링크를 사용할 수 있다", a
   await expect(page.getByRole("heading", { name: "수도권 아이행사" })).toBeVisible();
 
   await page.getByRole("button", { name: "필터" }).click();
-  await page.getByLabel("지역").selectOption("서울");
+  // 지역은 복수 선택이라 셀렉트가 아니라 토글 버튼이다.
+  await page.getByRole("button", { name: "서울", exact: true }).click();
   await page.getByLabel("가격").selectOption("free");
 
   await expect(page.getByRole("heading", { name: seoulFree!.title })).toBeVisible();
